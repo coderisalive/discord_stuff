@@ -1,58 +1,75 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isGroupMember(groupId) {
+      return isSignedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+    }
+
     // --- USER PROFILES ---
     match /users/{userId} {
-      // Allow getting a specific user document (needed for E2EE public keys)
-      // but PREVENT listing all users to protect email privacy.
-      allow get: if request.auth != null;
-      allow list: if false; 
+      // Allow getting a specific user document (needed for E2EE public keys),
+      // while blocking collection listing to protect email privacy.
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow write: if isSignedIn() && request.auth.uid == userId;
 
-      // Users can only write to their own document
-      allow write: if request.auth != null && request.auth.uid == userId;
-
-      // Sub-collections (Contacts, Meta, etc.)
+      // Sub-collections (contacts, meta, groups)
       match /{allSubcollections=**} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if isSignedIn() && request.auth.uid == userId;
       }
     }
 
     // --- PRIVATE CHATS ---
     match /chats/{chatId} {
-      // Room IDs are usually uid1_uid2. Only participants can access.
-      allow read, write: if request.auth != null && chatId.split('_').hasAny([request.auth.uid]);
-      
+      allow read, write: if isSignedIn() && chatId.split('_').hasAny([request.auth.uid]);
+
       match /messages/{messageId} {
-        allow read, write: if request.auth != null && chatId.split('_').hasAny([request.auth.uid]);
+        allow read: if isSignedIn() && chatId.split('_').hasAny([request.auth.uid]);
+        allow create: if isSignedIn() &&
+          chatId.split('_').hasAny([request.auth.uid]) &&
+          request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if isSignedIn() &&
+          chatId.split('_').hasAny([request.auth.uid]) &&
+          resource.data.senderId == request.auth.uid;
       }
     }
 
     // --- GROUPS ---
     match /groups/{groupId} {
-      // Anyone logged in can create a group
-      allow create: if request.auth != null;
-      
-      // Members can read group metadata and messages
-      allow read, update: if request.auth != null && (request.auth.uid in resource.data.members);
+      allow create: if isSignedIn() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.auth.uid in request.resource.data.members;
 
-      // Group Messages
+      allow read, update: if isSignedIn() && (request.auth.uid in resource.data.members);
+
       match /messages/{messageId} {
-        allow read, write: if request.auth != null && (get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]));
+        allow read: if isGroupMember(groupId);
+        allow create: if isGroupMember(groupId) &&
+          request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if isGroupMember(groupId) &&
+          resource.data.senderId == request.auth.uid;
       }
 
-      // Group E2EE Keys
       match /e2ee_keys/{uid} {
-        // Each member can only read their own wrapped key
-        allow read: if request.auth != null && request.auth.uid == uid;
-        // The person wrapping/adding others can write here
-        allow write: if request.auth != null;
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow write: if isGroupMember(groupId) &&
+          request.resource.data.wrapperUid == request.auth.uid;
       }
     }
 
-    // --- FILE TRACKING ---
-    match /files/{fileId} {
-      allow read, write: if request.auth != null;
+    // --- SERVER-MANAGED COLLECTIONS ---
+    match /uploads/{uploadId} {
+      allow read, write: if false;
+    }
+
+    match /games/{gameId} {
+      allow read: if isSignedIn() && (request.auth.uid in resource.data.players);
+      allow write: if false;
     }
   }
 }

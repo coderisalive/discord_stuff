@@ -52,15 +52,15 @@ const AddMemberModal = ({ group, onClose, onSuccess }) => {
       <div className="auth-card" style={{ maxWidth: '400px' }} onClick={e => e.stopPropagation()}>
         <h2>Add Member to Group</h2>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
-          Enter the email address of the person you'd like to add to <strong>{group.name}</strong>.
+          Enter the Chat ID of the person you'd like to add to <strong>{group.name}</strong>.
         </p>
 
         <form onSubmit={handleAddByEmail}>
           <div className="form-group">
-            <label>Email Address</label>
+            <label>Chat ID</label>
             <input 
               type="text" 
-              placeholder="user@example.com" 
+              placeholder="name@1234" 
               value={emailInput}
               onChange={(e) => { setEmailInput(e.target.value); setSearchError(''); setSearchSuccess(''); }}
               required

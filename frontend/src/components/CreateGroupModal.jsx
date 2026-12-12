@@ -21,7 +21,7 @@ const CreateGroupModal = ({ onClose, onSuccess }) => {
       setLoading(false);
     };
     loadContacts();
-  }, []);
+  }, [getContacts]);
 
   const handleAddByEmail = async () => {
     if (!emailInput.trim()) return;
@@ -97,11 +97,11 @@ const CreateGroupModal = ({ onClose, onSuccess }) => {
           </div>
 
           <div className="form-group">
-            <label>Or Add by Email</label>
+            <label>Or Add by Chat ID</label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input 
                 type="text" 
-                placeholder="user@example.com" 
+                placeholder="name@1234" 
                 value={emailInput}
                 onChange={(e) => { setEmailInput(e.target.value); setSearchError(''); }}
                 onKeyDown={(e) => {

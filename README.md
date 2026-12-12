@@ -1,85 +1,58 @@
-# BIT CHATHUB 🚀
+# BIT-CHATHUB
 
-BIT CHATHUB is a high-performance, secure, and modern chat application featuring **End-to-End Encryption (E2EE)**, real-time communication, and cross-device key recovery.
+BIT-CHATHUB is a real-time, end-to-end encrypted (E2EE) messaging, voice/video calling, and interactive mini-games platform built as a clean **Modular Monolith** (`backend/`) paired with a layered **React + Vite** SPA (`frontend/`), backed by Firebase Authentication, Cloud Firestore, and ImageKit.
 
-## 🏗️ Architecture Overview
+## Architecture Overview
 
-The system is built with a decoupled architecture to ensure scalability and security.
+- **Frontend (`frontend/`)**: React 19 + Vite SPA using separated service clients (`services/apiClient.js`, `services/api.js`, `services/cryptoService.js`), focused contexts (`AuthContext`, `SocketContext`, `CallingContext`), custom hooks (`useChatMessages`, `useVoiceRecorder`, `useViewOnceBurn`, `useChatsList`), and modular UI components protected by an `ErrorBoundary`.
+- **Backend (`backend/`)**: Layered Node.js + Express 5 + Socket.IO modular monolith with explicit separation across Transport (`http/`, `realtime/`), Application (`services/`), Domain (`domain/`), and Infrastructure (`repositories/`, `infrastructure/`, `jobs/`).
+- **Database & Auth**: Firebase Authentication (JWT ID tokens verified server-side on every REST and Socket.IO connection) and Cloud Firestore with hardened `firestore.rules`.
+- **Media Storage**: ImageKit with MIME/size validation and an hourly `node-cron` cleanup job for ephemeral chat uploads (48-hour TTL).
 
-- **Frontend**: React (Vite) + Vanilla CSS (Custom Design System).
-- **Backend**: Node.js + Express + Socket.io.
-- **Database/Auth**: Firebase Authentication + Cloud Firestore.
-- **Storage**: Custom Cloudinary/Backend integration for media.
+## Quick Start (Local Development)
 
----
+### Prerequisites
+- Node.js 20+ (tested on Node 24)
+- Firebase project (Authentication + Cloud Firestore enabled)
+- ImageKit account (optional for media uploads)
 
-## 🔒 Security & E2EE Flow
+### 1. Configure Environment Variables
+```bash
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+```
+Populate `FIREBASE_SERVICE_ACCOUNT` (single-line JSON), `FIREBASE_API_KEY`, ImageKit keys in `backend/.env`, and Firebase client keys (`VITE_FIREBASE_*`) + `VITE_API_URL=http://localhost:5001/api/v1` + `VITE_SOCKET_URL=http://localhost:5001` in `frontend/.env`.
 
-The application implements a zero-knowledge End-to-End Encryption architecture. The server never sees your plaintext messages or your private keys.
+### 2. Install & Run
+```bash
+# Backend
+cd backend
+npm install
+npm run dev
 
-### 1. Key Generation
-When a user signs up or logs in for the first time on a new device:
-- **Identity Keys**: An `Ed25519` key pair is generated locally in the browser.
-- **Public Key**: Uploaded to Firestore for others to find.
-- **Private Key**: Stored securely in the browser's **IndexedDB**. It never leaves the device unencrypted.
+# Frontend (in a separate terminal)
+cd frontend
+npm install
+npm run dev
+```
 
-### 2. The Recovery Passphrase (Phase 3)
-To enable cross-device syncing without compromising security:
-- We use **PBKDF2** (100k iterations) to derive a strong key from your "Recovery Passphrase".
-- Your Identity Private Key is encrypted using **AES-GCM** with this derived key.
-- The resulting **encrypted blob** is stored in Firestore.
-- **Result**: You can log in on a new device, enter your passphrase, and "recover" your identity instantly.
+### 3. Run Verification Checks
+```bash
+# Backend lint & tests
+cd backend && npm run lint && npm test
 
-### 3. Messaging Flow
-1. **Encryption**: When you send a message, the app fetches the recipient's **Public Key** from Firestore.
-2. **Shared Secret**: A shared AES-256 key is derived using Diffie-Hellman.
-3. **Payload**: The message is encrypted locally.
-4. **Transmission**: The encrypted payload is sent via **Socket.io** to the backend.
-5. **Persistence**: The backend saves the encrypted message to **Firestore**.
-6. **Decryption**: The recipient receives the socket event (or pulls from history) and uses their Private Key to derive the same Shared Secret and decrypt the message.
+# Frontend lint, tests & production build
+cd frontend && npm run lint && npm test && npm run build
+```
 
----
+## Documentation Index
 
-## 📡 Data Flow & Synchronization
-
-### Real-time Engine
-- **Socket.io** handles the "instant" feel of the app (typing indicators, online status, message relay).
-- **Firestore Snapshots** handle the persistence and state synchronization. If a socket disconnects, Firestore listeners ensure the UI stays up to date.
-
-### Auth & Sync
-- **Backend Sync**: OnEvery login, the frontend calls `/api/auth/sync`. This ensures the Firestore record is consistent with the Firebase Auth state and checks for E2EE key presence.
-- **Cleanup**: The application uses authenticated requests (JWT/Firebase ID Tokens) for all sensitive operations, including resetting unread counts and deleting history.
-
----
-
-## 🔄 Legacy Data Migration
-The project recently migrated from **Firebase Realtime Database (RTDB)** to **Cloud Firestore**. 
-- A migration script was used to move all legacy contacts, user profiles, and groups.
-- Legacy users are supported via a "Graceful E2EE Fallback"—if they haven't set up keys yet, messages are clearly marked to avoid confusion.
-
----
-
-## 🛠️ Setup & Environment Variables
-
-Required `.env` variables:
-
-### Frontend
-- `VITE_FIREBASE_API_KEY`
-- `VITE_API_URL`
-- `VITE_SOCKET_URL`
-
-### Backend
-- `FIREBASE_SERVICE_ACCOUNT` (JSON string)
-- `CLOUDINARY_URL`
-- `PORT` (Default: 5001)
-
----
-
-## 🚀 Future Roadmap
-- [ ] Group E2EE Key Rotation on member removal.
-- [ ] Multi-device active session management.
-- [ ] Native Mobile App (React Native).
-
----
-
-*Designed and Developed with 💙 by Antigravity.*
+- [architecture.md](./architecture.md) — High-level & low-level architecture overview
+- [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) — System design, data flows, scalability, and delivery guarantees
+- [LOW_LEVEL_DESIGN.md](./LOW_LEVEL_DESIGN.md) — Module responsibilities, interfaces, and frontend/backend layering
+- [DATABASE_DESIGN.md](./DATABASE_DESIGN.md) — Firestore schema, ER diagram, indexing, and lifecycle
+- [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) — Versioned `/api/v1` REST endpoints and Socket.IO event contracts
+- [SECURITY.md](./SECURITY.md) — Threat model, E2EE design, auth/authz, and OWASP controls
+- [DEPLOYMENT.md](./DEPLOYMENT.md) — Docker, environment setup, health checks, and production checklist
+- [TESTING.md](./TESTING.md) — Automated test strategy and execution guide
+- [DECISIONS/](./DECISIONS/) — Architecture Decision Records (ADRs)

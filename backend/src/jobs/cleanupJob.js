@@ -1,56 +1,51 @@
 const cron = require('node-cron');
-const imagekit = require('../config/imagekit');
-const { firestore } = require('../config/firebaseAdmin');
 
-/**
- * Cleanup job to delete files from ImageKit and Firestore after 48 hours.
- * Runs every hour.
- */
-const initCleanupJob = () => {
-  cron.schedule('0 * * * *', async () => {
-    console.log('[CleanupJob] Starting hourly file cleanup check...');
-    
+const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+
+const runCleanupPass = async ({ uploadRepository, mediaStorage, logger, now = Date.now() }) => {
+  if (!mediaStorage.isConfigured()) {
+    return { deleted: 0, skipped: true };
+  }
+
+  const threshold = now - FORTY_EIGHT_HOURS_MS;
+  const expired = await uploadRepository.findExpiredUploads(threshold);
+
+  if (!expired.length) {
+    return { deleted: 0, skipped: false };
+  }
+
+  let deleted = 0;
+  for (const file of expired) {
     try {
-      const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
-      const threshold = Date.now() - FORTY_EIGHT_HOURS_MS;
-      
-      const uploadsSnap = await firestore.collection('uploads')
-        .where('createdAt', '<', threshold)
-        .get();
-        
-      if (uploadsSnap.empty) {
-        console.log('[CleanupJob] No expired files found.');
-        return;
+      await mediaStorage.deleteFile(file.fileId);
+      await uploadRepository.deleteUploadRecord(file.id);
+      deleted += 1;
+    } catch (err) {
+      logger?.error('Failed to delete expired media file', {
+        fileId: file.fileId,
+        error: err,
+      });
+      if (err?.status === 404 || err?.message?.toLowerCase().includes('not found')) {
+        await uploadRepository.deleteUploadRecord(file.id);
       }
-      
-      console.log(`[CleanupJob] Found ${uploadsSnap.size} expired files to delete.`);
-      
-      for (const doc of uploadsSnap.docs) {
-        const file = doc.data();
-        try {
-          // 1. Delete from ImageKit
-          await imagekit.deleteFile(file.fileId);
-          console.log(`[CleanupJob] Deleted ${file.fileId} from ImageKit.`);
-          
-          // 2. Delete the record from Firestore
-          await doc.ref.delete();
-          console.log(`[CleanupJob] Removed record ${doc.id} from Firestore.`);
-        } catch (error) {
-          console.error(`[CleanupJob] Error deleting file ${file.fileId}:`, error.message);
-          // If the file doesn't exist on ImageKit anymore, still remove our tracking record
-          if (error.message.includes('not found') || error.status === 404) {
-            await doc.ref.delete();
-          }
-        }
-      }
-      
-      console.log('[CleanupJob] Cleanup finished successfully.');
-    } catch (error) {
-      console.error('[CleanupJob] Fatal error during cleanup:', error);
     }
-  });
-  
-  console.log('🚀 ImageKit Cleanup Job Initialized (Hourly check).');
+  }
+
+  logger?.info('Expired upload cleanup pass complete', { deleted, totalFound: expired.length });
+  return { deleted, skipped: false };
 };
 
-module.exports = initCleanupJob;
+const initCleanupJob = ({ uploadRepository, mediaStorage, logger }) => {
+  const task = cron.schedule('0 * * * *', async () => {
+    try {
+      await runCleanupPass({ uploadRepository, mediaStorage, logger });
+    } catch (err) {
+      logger?.error('Fatal error in cleanup job', { error: err });
+    }
+  });
+
+  logger?.info('Media cleanup job scheduled (hourly)');
+  return task;
+};
+
+module.exports = { initCleanupJob, runCleanupPass, FORTY_EIGHT_HOURS_MS };

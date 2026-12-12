@@ -3,109 +3,38 @@ import { useAuth } from '../context/AuthContext';
 import { useWebRTC } from './useWebRTC';
 import toast from 'react-hot-toast';
 
-const CallingContext = createContext();
+const CallingContext = createContext(null);
 
 export const useCalling = () => useContext(CallingContext);
 
 /**
- * CallingProvider
- * Manages the global state for voice and video calls.
- * Coordinates between Socket.IO signaling and WebRTC logic.
+ * Manages global WebRTC voice/video call state and Socket.IO signaling.
  */
 export const CallingProvider = ({ children }) => {
   const { socket, user } = useAuth();
-  
-  // Call State
-  const [callStatus, setCallStatus] = useState('idle'); // 'idle', 'dialing', 'incoming', 'active'
+  const currentUid = user?.firebaseUID || user?.uid || null;
+
+  const [callStatus, setCallStatus] = useState('idle');
   const [isVideo, setIsVideo] = useState(false);
-  const [remoteUser, setRemoteUser] = useState(null); // { uid, name, avatar }
+  const [remoteUser, setRemoteUser] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
-  
-  // Audio/Video Controls
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
 
+  const callStatusRef = useRef(callStatus);
+  const currentCallRef = useRef(null);
+
+  useEffect(() => {
+    callStatusRef.current = callStatus;
+  }, [callStatus]);
+
   const onRemoteStream = useCallback((stream) => {
-    console.log('[CallingContext] Setting remote stream');
     setRemoteStream(stream);
   }, []);
 
-  const webrtc = useWebRTC(socket, onRemoteStream);
-  const currentCallRef = useRef(null); // Store targetUid during call
+  const webrtc = useWebRTC(socket, currentUid, onRemoteStream);
 
-  // --- Actions ---
-
-  const startCall = useCallback(async (targetUser, video = false) => {
-    if (callStatus !== 'idle') return;
-    
-    console.log(`[CallingContext] Starting ${video ? 'video' : 'voice'} call to`, targetUser.uid);
-    setCallStatus('dialing');
-    setIsVideo(video);
-    setRemoteUser(targetUser);
-    setIsCameraOff(!video);
-    currentCallRef.current = targetUser.uid;
-
-    // 1. Get media access
-    const stream = await webrtc.initLocalStream(video);
-    if (!stream) {
-        setCallStatus('idle');
-        toast.error('Failed to access camera/microphone');
-        return;
-    }
-
-    // 2. Signal target user
-    socket.emit('call_user', {
-      to: targetUser.uid,
-      from: user.uid || user.firebaseUID,
-      name: user.name || user.displayName,
-      avatar: user.avatar || user.photoURL,
-      isVideo: video,
-    });
-  }, [callStatus, user, socket, webrtc]);
-
-  const acceptCall = useCallback(async () => {
-    if (callStatus !== 'incoming' || !remoteUser) return;
-
-    console.log('[CallingContext] Accepting call from', remoteUser.uid);
-    setCallStatus('active');
-    currentCallRef.current = remoteUser.uid;
-
-    // 1. Get media access
-    const stream = await webrtc.initLocalStream(isVideo);
-    if (!stream) {
-        toast.error('Failed to access camera/microphone');
-        endCall();
-        return;
-    }
-
-    // 2. Signal acceptance
-    socket.emit('accept_call', {
-      to: remoteUser.uid,
-      from: user.uid || user.firebaseUID,
-    });
-  }, [callStatus, remoteUser, isVideo, user, socket, webrtc]);
-
-  const rejectCall = useCallback(() => {
-    if (callStatus !== 'incoming' || !remoteUser) return;
-
-    socket.emit('reject_call', {
-      to: remoteUser.uid,
-      from: user.uid || user.firebaseUID,
-    });
-    setCallStatus('idle');
-    setRemoteUser(null);
-  }, [callStatus, remoteUser, user, socket]);
-
-  const endCall = useCallback(() => {
-    console.log('[CallingContext] Ending call');
-    if (currentCallRef.current) {
-        socket.emit('end_call', {
-          to: currentCallRef.current,
-          from: user?.uid || user?.firebaseUID,
-        });
-    }
-    
-    // Reset local state
+  const resetLocalCallState = useCallback(() => {
     setCallStatus('idle');
     setRemoteUser(null);
     setRemoteStream(null);
@@ -113,111 +42,152 @@ export const CallingProvider = ({ children }) => {
     setIsCameraOff(false);
     webrtc.cleanup();
     currentCallRef.current = null;
-  }, [user, socket, webrtc]);
+  }, [webrtc]);
+
+  const endCall = useCallback(() => {
+    if (currentCallRef.current && socket) {
+      socket.emit('end_call', { to: currentCallRef.current, from: currentUid });
+    }
+    resetLocalCallState();
+  }, [socket, currentUid, resetLocalCallState]);
+
+  const startCall = useCallback(
+    async (targetUser, video = false) => {
+      if (callStatusRef.current !== 'idle' || !socket) return;
+      const targetUid = targetUser.firebaseUID || targetUser.uid || targetUser.id;
+      if (!targetUid) return;
+
+      setCallStatus('dialing');
+      setIsVideo(video);
+      setRemoteUser({ ...targetUser, uid: targetUid });
+      setIsCameraOff(!video);
+      currentCallRef.current = targetUid;
+
+      const stream = await webrtc.initLocalStream(video);
+      if (!stream) {
+        resetLocalCallState();
+        toast.error('Failed to access camera/microphone');
+        return;
+      }
+
+      socket.emit('call_user', {
+        to: targetUid,
+        from: currentUid,
+        name: user?.name || user?.displayName,
+        avatar: user?.avatar || user?.photoURL || null,
+        isVideo: video,
+      });
+    },
+    [socket, currentUid, user, webrtc, resetLocalCallState],
+  );
+
+  const acceptCall = useCallback(async () => {
+    if (callStatusRef.current !== 'incoming' || !remoteUser || !socket) return;
+
+    setCallStatus('active');
+    currentCallRef.current = remoteUser.uid;
+
+    const stream = await webrtc.initLocalStream(isVideo);
+    if (!stream) {
+      toast.error('Failed to access camera/microphone');
+      endCall();
+      return;
+    }
+
+    socket.emit('accept_call', { to: remoteUser.uid, from: currentUid });
+  }, [remoteUser, isVideo, currentUid, socket, webrtc, endCall]);
+
+  const rejectCall = useCallback(() => {
+    if (callStatusRef.current !== 'incoming' || !remoteUser || !socket) return;
+    socket.emit('reject_call', { to: remoteUser.uid, from: currentUid });
+    resetLocalCallState();
+  }, [remoteUser, currentUid, socket, resetLocalCallState]);
 
   const toggleMute = useCallback(() => {
-    if (webrtc.localStream) {
-        const audioTrack = webrtc.localStream.getAudioTracks()[0];
-        if (audioTrack) {
-            const newState = !audioTrack.enabled;
-            audioTrack.enabled = newState;
-            setIsMuted(!newState);
-            toast.success(newState ? 'Microphone Unmuted' : 'Microphone Muted', {
-                id: 'mute-toast',
-                icon: newState ? '🎤' : '🔇'
-            });
-        }
+    const stream = webrtc.localStreamRef.current;
+    const audioTrack = stream?.getAudioTracks()?.[0];
+    if (audioTrack) {
+      const nextEnabled = !audioTrack.enabled;
+      audioTrack.enabled = nextEnabled;
+      setIsMuted(!nextEnabled);
+      toast.success(nextEnabled ? 'Microphone Unmuted' : 'Microphone Muted', {
+        id: 'mute-toast',
+        icon: nextEnabled ? '🎤' : '🔇',
+      });
     }
-  }, [webrtc.localStream]);
+  }, [webrtc]);
 
   const toggleCamera = useCallback(() => {
-    if (webrtc.localStream && isVideo) {
-        const videoTrack = webrtc.localStream.getVideoTracks()[0];
-        if (videoTrack) {
-            videoTrack.enabled = !videoTrack.enabled;
-            setIsCameraOff(!videoTrack.enabled);
-        }
+    const stream = webrtc.localStreamRef.current;
+    const videoTrack = isVideo ? stream?.getVideoTracks()?.[0] : null;
+    if (videoTrack) {
+      videoTrack.enabled = !videoTrack.enabled;
+      setIsCameraOff(!videoTrack.enabled);
     }
-  }, [webrtc.localStream, isVideo]);
-
-  // --- Signaling Listeners ---
+  }, [webrtc, isVideo]);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket) return undefined;
 
-    // Incoming Call
-    socket.on('incoming_call', (data) => {
-      console.log('[Socket] incoming_call received');
-      if (callStatus !== 'idle') {
-          // Busy - auto reject or handle call waiting? 
-          // For now, auto-reject to keep it simple.
-          socket.emit('reject_call', { to: data.from, from: user.uid });
-          return;
+    const onIncomingCall = (data) => {
+      if (callStatusRef.current !== 'idle') {
+        socket.emit('reject_call', { to: data.from, from: currentUid });
+        return;
       }
       setRemoteUser({ uid: data.from, name: data.name, avatar: data.avatar });
-      setIsVideo(data.isVideo);
+      setIsVideo(Boolean(data.isVideo));
       setIsCameraOff(!data.isVideo);
       setCallStatus('incoming');
       currentCallRef.current = data.from;
-    });
+    };
 
-    // Call Accepted (Caller Side)
-    socket.on('call_accepted', async () => {
-      console.log('[Socket] call_accepted received');
+    const onCallAccepted = async () => {
       setCallStatus('active');
-      // Start WebRTC negotiation
       if (currentCallRef.current) {
-          await webrtc.createOffer(currentCallRef.current, webrtc.localStream);
+        await webrtc.createOffer(currentCallRef.current);
       }
-    });
+    };
 
-    // Call Rejected
-    socket.on('call_rejected', () => {
-      console.log('[Socket] call_rejected received');
+    const onCallRejected = () => {
       toast.error('User rejected the call');
-      endCall();
-    });
+      resetLocalCallState();
+    };
 
-    // WebRTC Offer (Receiver Side)
-    socket.on('webrtc_offer', async (data) => {
-        console.log('[Socket] webrtc_offer received');
-        await webrtc.handleOffer(data.offer, data.from, webrtc.localStream);
-    });
+    const onWebRTCOffer = async (data) => {
+      await webrtc.handleOffer(data.offer, data.from);
+    };
 
-    // WebRTC Answer (Caller Side)
-    socket.on('webrtc_answer', async (data) => {
-        console.log('[Socket] webrtc_answer received');
-        await webrtc.handleAnswer(data.answer);
-    });
+    const onWebRTCAnswer = async (data) => {
+      await webrtc.handleAnswer(data.answer);
+    };
 
-    // ICE Candidate
-    socket.on('ice_candidate', async (data) => {
-        // console.log('[Socket] ice_candidate received');
-        await webrtc.handleIceCandidate(data.candidate);
-    });
+    const onIceCandidate = async (data) => {
+      await webrtc.handleIceCandidate(data.candidate);
+    };
 
-    // Call Ended by remote peer
-    socket.on('call_ended', () => {
-      console.log('[Socket] call_ended received');
+    const onCallEnded = () => {
       toast('Call ended', { icon: '📞' });
-      // Reset state without emitting end_call (already ended)
-      setCallStatus('idle');
-      setRemoteUser(null);
-      setRemoteStream(null);
-      webrtc.cleanup();
-      currentCallRef.current = null;
-    });
+      resetLocalCallState();
+    };
+
+    socket.on('incoming_call', onIncomingCall);
+    socket.on('call_accepted', onCallAccepted);
+    socket.on('call_rejected', onCallRejected);
+    socket.on('webrtc_offer', onWebRTCOffer);
+    socket.on('webrtc_answer', onWebRTCAnswer);
+    socket.on('ice_candidate', onIceCandidate);
+    socket.on('call_ended', onCallEnded);
 
     return () => {
-      socket.off('incoming_call');
-      socket.off('call_accepted');
-      socket.off('call_rejected');
-      socket.off('webrtc_offer');
-      socket.off('webrtc_answer');
-      socket.off('ice_candidate');
-      socket.off('call_ended');
+      socket.off('incoming_call', onIncomingCall);
+      socket.off('call_accepted', onCallAccepted);
+      socket.off('call_rejected', onCallRejected);
+      socket.off('webrtc_offer', onWebRTCOffer);
+      socket.off('webrtc_answer', onWebRTCAnswer);
+      socket.off('ice_candidate', onIceCandidate);
+      socket.off('call_ended', onCallEnded);
     };
-  }, [socket, callStatus, user, webrtc, endCall]);
+  }, [socket, currentUid, webrtc, resetLocalCallState]);
 
   const value = {
     callStatus,
@@ -232,12 +202,8 @@ export const CallingProvider = ({ children }) => {
     rejectCall,
     endCall,
     toggleMute,
-    toggleCamera
+    toggleCamera,
   };
 
-  return (
-    <CallingContext.Provider value={value}>
-      {children}
-    </CallingContext.Provider>
-  );
+  return <CallingContext.Provider value={value}>{children}</CallingContext.Provider>;
 };

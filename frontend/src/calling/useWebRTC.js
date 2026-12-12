@@ -1,32 +1,15 @@
 import { useState, useRef, useCallback } from 'react';
+import { env } from '../config/env';
 
 /**
- * useWebRTC Hook
- * Encapsulates the core WebRTC logic: media access, peer connection, and signaling integration.
+ * Encapsulates WebRTC media capture, RTCPeerConnection lifecycle, and ICE/SDP signaling.
  */
-
-const servers = {
-  iceServers: [
-    {
-      urls: [
-        'stun:stun1.l.google.com:19302',
-        'stun:stun2.l.google.com:19302',
-        'stun:stun.l.google.com:19302',
-        'stun:stun3.l.google.com:19302',
-        'stun:stun4.l.google.com:19302',
-      ],
-    },
-  ],
-};
-
-export const useWebRTC = (socket, onRemoteStream) => {
+export const useWebRTC = (socket, currentUid, onRemoteStream) => {
   const [localStream, setLocalStream] = useState(null);
   const pc = useRef(null);
   const localStreamRef = useRef(null);
 
-  // 1. Cleanup connection and streams
   const cleanup = useCallback(() => {
-    console.log('[WebRTC] Cleaning up...');
     if (pc.current) {
       pc.current.onicecandidate = null;
       pc.current.ontrack = null;
@@ -35,19 +18,14 @@ export const useWebRTC = (socket, onRemoteStream) => {
       pc.current = null;
     }
     if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach(track => {
-        track.stop();
-        console.log(`[WebRTC] Track ${track.kind} stopped`);
-      });
+      localStreamRef.current.getTracks().forEach((track) => track.stop());
       localStreamRef.current = null;
       setLocalStream(null);
     }
   }, []);
 
-  // 2. Initialize local media
-  const initLocalStream = async (isVideo) => {
+  const initLocalStream = useCallback(async (isVideo) => {
     try {
-      console.log(`[WebRTC] Initializing local stream. Video: ${isVideo}`);
       const stream = await navigator.mediaDevices.getUserMedia({
         video: isVideo ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false,
         audio: true,
@@ -55,116 +33,81 @@ export const useWebRTC = (socket, onRemoteStream) => {
       localStreamRef.current = stream;
       setLocalStream(stream);
       return stream;
-    } catch (err) {
-      console.error('[WebRTC] Error accessing media devices:', err);
+    } catch {
       return null;
     }
-  };
+  }, []);
 
-  // 3. Create Peer Connection
-  const createPeerConnection = (targetUid, currentStream) => {
-    console.log(`[WebRTC] Creating PeerConnection for ${targetUid}`);
-    pc.current = new RTCPeerConnection(servers);
+  const createPeerConnection = useCallback(
+    (targetUid, streamOverride) => {
+      const activeStream = streamOverride || localStreamRef.current;
+      pc.current = new RTCPeerConnection({ iceServers: env.iceServers });
 
-    // Add local tracks to the connection
-    if (currentStream) {
-      currentStream.getTracks().forEach(track => {
-        pc.current.addTrack(track, currentStream);
-      });
-    }
-
-    // Handle incoming remote media
-    pc.current.ontrack = (event) => {
-      console.log('[WebRTC] Remote track received');
-      if (onRemoteStream && event.streams[0]) {
-        onRemoteStream(event.streams[0]);
-      }
-    };
-
-    // Handle ICE candidates found by the browser
-    pc.current.onicecandidate = (event) => {
-      if (event.candidate) {
-        // console.log('[WebRTC] Sending ICE candidate');
-        socket.emit('ice_candidate', { 
-          to: targetUid, 
-          candidate: event.candidate,
-          from: socket.id 
+      if (activeStream) {
+        activeStream.getTracks().forEach((track) => {
+          pc.current.addTrack(track, activeStream);
         });
       }
-    };
 
-    pc.current.onconnectionstatechange = () => {
-        console.log('[WebRTC] Connection state:', pc.current?.connectionState);
-        if (pc.current?.connectionState === 'failed' || pc.current?.connectionState === 'disconnected') {
-            // Potential auto-recovery or notification logic here
+      pc.current.ontrack = (event) => {
+        if (onRemoteStream && event.streams[0]) {
+          onRemoteStream(event.streams[0]);
         }
-    };
+      };
 
-    return pc.current;
-  };
+      pc.current.onicecandidate = (event) => {
+        if (event.candidate && socket) {
+          socket.emit('ice_candidate', {
+            to: targetUid,
+            candidate: event.candidate,
+            from: currentUid,
+          });
+        }
+      };
 
-  // 4. Signaling Handlers
-  const createOffer = async (targetUid, currentStream) => {
-    try {
-      const conn = createPeerConnection(targetUid, currentStream);
+      return pc.current;
+    },
+    [socket, currentUid, onRemoteStream],
+  );
+
+  const createOffer = useCallback(
+    async (targetUid) => {
+      if (!socket) return;
+      const conn = createPeerConnection(targetUid, localStreamRef.current);
       const offer = await conn.createOffer();
       await conn.setLocalDescription(offer);
-      
-      console.log('[WebRTC] Sending Offer');
-      socket.emit('webrtc_offer', { 
-        to: targetUid, 
-        offer,
-        from: socket.id 
-      });
-    } catch (err) {
-      console.error('[WebRTC] Failed to create offer:', err);
-    }
-  };
+      socket.emit('webrtc_offer', { to: targetUid, offer, from: currentUid });
+    },
+    [socket, currentUid, createPeerConnection],
+  );
 
-  const handleOffer = async (offer, targetUid, currentStream) => {
-    try {
-      console.log('[WebRTC] Handling Offer');
-      const conn = createPeerConnection(targetUid, currentStream);
+  const handleOffer = useCallback(
+    async (offer, targetUid) => {
+      if (!socket) return;
+      const conn = createPeerConnection(targetUid, localStreamRef.current);
       await conn.setRemoteDescription(new RTCSessionDescription(offer));
-      
       const answer = await conn.createAnswer();
       await conn.setLocalDescription(answer);
-      
-      console.log('[WebRTC] Sending Answer');
-      socket.emit('webrtc_answer', { 
-        to: targetUid, 
-        answer,
-        from: socket.id 
-      });
-    } catch (err) {
-      console.error('[WebRTC] Failed to handle offer:', err);
-    }
-  };
+      socket.emit('webrtc_answer', { to: targetUid, answer, from: currentUid });
+    },
+    [socket, currentUid, createPeerConnection],
+  );
 
-  const handleAnswer = async (answer) => {
-    try {
-      if (pc.current) {
-        console.log('[WebRTC] Handling Answer');
-        await pc.current.setRemoteDescription(new RTCSessionDescription(answer));
-      }
-    } catch (err) {
-      console.error('[WebRTC] Failed to handle answer:', err);
+  const handleAnswer = useCallback(async (answer) => {
+    if (pc.current) {
+      await pc.current.setRemoteDescription(new RTCSessionDescription(answer));
     }
-  };
+  }, []);
 
-  const handleIceCandidate = async (candidate) => {
-    try {
-      if (pc.current && candidate) {
-        // console.log('[WebRTC] Adding ICE Candidate');
-        await pc.current.addIceCandidate(new RTCIceCandidate(candidate));
-      }
-    } catch (err) {
-      console.error('[WebRTC] Failed to add ICE candidate:', err);
+  const handleIceCandidate = useCallback(async (candidate) => {
+    if (pc.current && candidate) {
+      await pc.current.addIceCandidate(new RTCIceCandidate(candidate));
     }
-  };
+  }, []);
 
   return {
     localStream,
+    localStreamRef,
     initLocalStream,
     createOffer,
     handleOffer,

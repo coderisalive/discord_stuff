@@ -1,47 +1,41 @@
-const { firestore } = require('../config/firebaseAdmin');
-
-/**
- * Helper to generate a unique Chat ID: <name><symbol><4 digits>
- */
-const generateChatId = async (name, email) => {
-  const base = name || (email ? email.split('@')[0] : 'user');
-  const sanitized = base.toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 4);
-  const symbols = ['@', '#', '$'];
-  
-  let attempts = 0;
-  while (attempts < 5) {
-    const symbol = symbols[Math.floor(Math.random() * symbols.length)];
-    const digits = Math.floor(1000 + Math.random() * 9000);
-    const chatId = `${sanitized}${symbol}${digits}`;
-    
-    // Check uniqueness
-    const existing = await firestore.collection('users').where('chatId', '==', chatId).get();
-    if (existing.empty) return chatId;
-    attempts++;
-  }
-  return `${sanitized}${Date.now().toString().slice(-5)}`; // Fallback
-};
+const { getFirestore } = require('../infrastructure/firebaseAdmin');
+const { createUserRepository } = require('../repositories/userRepository');
+const { generateUniqueChatId } = require('../domain/chatId');
 
 const runMigration = async () => {
-  console.log('🚀 Generating Chat IDs for all legacy users...');
-  const usersSnap = await firestore.collection('users').get();
+  const db = getFirestore();
+  if (!db) {
+    throw new Error('Firebase Admin is not configured');
+  }
+
+  const userRepository = createUserRepository({ getFirestore });
+  const usersSnap = await db.collection('users').get();
   let updated = 0;
 
   for (const doc of usersSnap.docs) {
     const data = doc.data();
     if (!data.chatId) {
-      const chatId = await generateChatId(data.name, data.email);
+      const chatId = await generateUniqueChatId(
+        (candidate) => userRepository.chatIdExists(candidate),
+        data.name,
+        data.email,
+      );
       await doc.ref.update({ chatId });
-      console.log(`✅ Assigned ${chatId} to ${data.email || data.name}`);
-      updated++;
+      updated += 1;
     }
   }
 
-  console.log(`🎉 Migration complete! ${updated} users updated.`);
-  process.exit(0);
+  console.log(`Migration complete: ${updated} users updated.`);
+  return updated;
 };
 
-runMigration().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+if (require.main === module) {
+  runMigration()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}
+
+module.exports = { runMigration };

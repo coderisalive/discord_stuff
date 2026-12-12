@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 
-const TicTacToe = ({ gameId, socket, players, currentUserId }) => {
+const TicTacToe = ({ gameId, socket, currentUserId }) => {
   const [game, setGame] = useState(null);
 
   useEffect(() => {
@@ -42,7 +42,6 @@ const TicTacToe = ({ gameId, socket, players, currentUserId }) => {
 
   const isPlayer = game.players.includes(currentUserId);
   const myTurn = game.currentTurn === currentUserId;
-  const opponentId = game.players.find(id => id !== currentUserId);
   
   let statusMsg = "";
   if (game.status === 'waiting') {
