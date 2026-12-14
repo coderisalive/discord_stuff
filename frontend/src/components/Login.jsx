@@ -19,7 +19,12 @@ const Login = () => {
       await login(identifier, password);
       navigate('/');
     } catch (err) {
-      setError('Failed to login. Please check your credentials.');
+      const code = err?.code || '';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        setError('Invalid email/Chat ID or password. If this is a new Firebase project, sign up first.');
+      } else {
+        setError(err?.message || 'Failed to login. Please check your credentials.');
+      }
       console.error(err);
     }
     setLoading(false);

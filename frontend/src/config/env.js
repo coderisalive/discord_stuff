@@ -1,5 +1,5 @@
-const parseIceServers = (raw) => {
-  const defaultIceServers = [
+const parseIceServers = (raw, turnConfig) => {
+  const servers = [
     {
       urls: [
         'stun:stun1.l.google.com:19302',
@@ -8,12 +8,21 @@ const parseIceServers = (raw) => {
       ],
     },
   ];
-  if (!raw) return defaultIceServers;
+
+  if (turnConfig?.url) {
+    servers.push({
+      urls: turnConfig.url,
+      ...(turnConfig.username ? { username: turnConfig.username } : {}),
+      ...(turnConfig.credential ? { credential: turnConfig.credential } : {}),
+    });
+  }
+
+  if (!raw) return servers;
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : defaultIceServers;
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : servers;
   } catch {
-    return defaultIceServers;
+    return servers;
   }
 };
 
@@ -31,5 +40,9 @@ export const env = {
     measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
     databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
   },
-  iceServers: parseIceServers(import.meta.env.VITE_ICE_SERVERS),
+  iceServers: parseIceServers(import.meta.env.VITE_ICE_SERVERS, {
+    url: import.meta.env.VITE_TURN_URL,
+    username: import.meta.env.VITE_TURN_USERNAME,
+    credential: import.meta.env.VITE_TURN_CREDENTIAL,
+  }),
 };

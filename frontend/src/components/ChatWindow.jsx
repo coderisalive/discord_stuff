@@ -1,14 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
+import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useCalling } from '../calling/CallingContext';
 import { useChatMessages } from '../hooks/useChatMessages';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { useViewOnceBurn } from '../hooks/useViewOnceBurn';
+import { watchPartyApi } from '../services/watchPartyApi';
 import ChatHeader from './chat/ChatHeader';
 import MessageBubble from './chat/MessageBubble';
 import MessageInput from './chat/MessageInput';
 import ViewOnceModal from './chat/ViewOnceModal';
 import GameOverlayModal from './chat/GameOverlayModal';
+import WatchPartyModal from './watchparty/WatchPartyModal';
+import ScreenShareModal from './screenshare/ScreenShareModal';
 import GroupInfoModal from './GroupInfoModal';
 import AddMemberModal from './AddMemberModal';
 import ChatInfoModal from './ChatInfoModal';
@@ -18,6 +22,7 @@ const ChatWindow = ({ chat, onBack }) => {
     user,
     getChatId,
     socket,
+    isConnected,
     onlineUsers,
     getSharedKeyForUser,
     getGroupKey,
@@ -64,6 +69,8 @@ const ChatWindow = ({ chat, onBack }) => {
   const [activeMsgId, setActiveMsgId] = useState(null);
   const [activeGameId, setActiveGameId] = useState(null);
   const [activeGameType, setActiveGameType] = useState(null);
+  const [watchPartyRoom, setWatchPartyRoom] = useState(null);
+  const [screenShareRoomId, setScreenShareRoomId] = useState(null);
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [showChatInfo, setShowChatInfo] = useState(false);
   const [showAddMember, setShowAddMember] = useState(false);
@@ -108,6 +115,52 @@ const ChatWindow = ({ chat, onBack }) => {
     socket.emit('join_game', { gameId });
   };
 
+  const handleStartWatchParty = async () => {
+    try {
+      const snapshot = await watchPartyApi.createRoom({
+        title: `${chat.name} — Watch Party`,
+        maxParticipants: 2,
+      });
+      setWatchPartyRoom(snapshot);
+    } catch (err) {
+      toast.error(err?.message || 'Could not create Watch Party');
+    }
+  };
+
+  const handleJoinWatchParty = async ({ roomId, roomCode }) => {
+    try {
+      const snapshot = await watchPartyApi.joinRoom({ roomId, roomCode });
+      setWatchPartyRoom(snapshot);
+    } catch (err) {
+      toast.error(err?.message || 'Could not join Watch Party');
+    }
+  };
+
+  const handleInviteWatchParty = async ({ roomId, roomCode }) => {
+    await sendMessage({
+      text: `🎬 Join my Watch Party! Room Code: ${roomCode}`,
+      type: 'watch_party_invite',
+      roomId,
+      roomCode,
+    });
+    toast.success('Watch Party invite sent to chat');
+  };
+
+  const handleStartScreenShare = () => {
+    if (!activeChatId) return;
+    const roomId = `ss_${activeChatId}`;
+    setScreenShareRoomId(roomId);
+  };
+
+  const handleInviteScreenShare = async ({ roomId }) => {
+    await sendMessage({
+      text: '🖥️ Join my Live Screen Sharing session!',
+      type: 'screen_share_invite',
+      roomId,
+    });
+    toast.success('Screen Share invite sent to chat');
+  };
+
   const handleClearChat = async () => {
     if (window.confirm('Are you sure you want to clear this chat? This only clears it for you.')) {
       await clearHistory();
@@ -129,6 +182,8 @@ const ChatWindow = ({ chat, onBack }) => {
         onBack={onBack}
         onStartVoiceCall={() => startCall(chat, false)}
         onStartVideoCall={() => startCall(chat, true)}
+        onStartWatchParty={handleStartWatchParty}
+        onStartScreenShare={!isGroup ? handleStartScreenShare : undefined}
         onOpenGroupInfo={() => setShowGroupInfo(true)}
         onOpenChatInfo={() => setShowChatInfo(true)}
         onOpenAddMember={() => setShowAddMember(true)}
@@ -192,6 +247,8 @@ const ChatWindow = ({ chat, onBack }) => {
                   setViewingPhoto({ url: msgItem.imageUrl, id: msgItem.id })
                 }
                 onJoinGame={handleJoinGame}
+                onJoinWatchParty={handleJoinWatchParty}
+                onJoinScreenShare={(roomId) => setScreenShareRoomId(roomId)}
               />
             ))}
 
@@ -237,6 +294,27 @@ const ChatWindow = ({ chat, onBack }) => {
           setActiveGameType(null);
         }}
       />
+
+      {watchPartyRoom && (
+        <WatchPartyModal
+          socket={socket}
+          isConnected={isConnected}
+          currentUid={currentUid}
+          initialRoom={watchPartyRoom}
+          onInviteChat={handleInviteWatchParty}
+          onClose={() => setWatchPartyRoom(null)}
+        />
+      )}
+
+      {screenShareRoomId && (
+        <ScreenShareModal
+          socket={socket}
+          roomId={screenShareRoomId}
+          currentUid={currentUid}
+          onInviteChat={handleInviteScreenShare}
+          onClose={() => setScreenShareRoomId(null)}
+        />
+      )}
 
       <ViewOnceModal
         viewingPhoto={viewingPhoto}

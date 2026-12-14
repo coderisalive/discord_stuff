@@ -47,9 +47,15 @@ export const useChatsList = ({ user, socket, getContacts, getGroups }) => {
     if (!uid) return undefined;
 
     const unsubscribeContacts = firestore
-      ? onSnapshot(query(collection(firestore, 'users', uid, 'contacts')), () => {
-          loadFromApi();
-        })
+      ? onSnapshot(
+          query(collection(firestore, 'users', uid, 'contacts')),
+          () => {
+            loadFromApi();
+          },
+          () => {
+            // Fall back silently to REST + Socket.IO updates if client Firestore rules block snapshot
+          },
+        )
       : () => {};
 
     const handleProfileUpdate = (data) => {

@@ -31,4 +31,30 @@ const createAuthMiddleware = ({ getAuth }) => {
   };
 };
 
-module.exports = { createAuthMiddleware };
+/**
+ * Attaches req.user when a valid Bearer token is present; proceeds unauthenticated otherwise
+ * (for routes secured alternatively via signed expiring HMAC tokens).
+ */
+const createOptionalAuthMiddleware = ({ getAuth }) => {
+  return async (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return next();
+    }
+
+    const token = authHeader.slice(7).trim();
+    const authClient = getAuth();
+    if (!token || !authClient) {
+      return next();
+    }
+
+    try {
+      req.user = await authClient.verifyIdToken(token);
+    } catch {
+      // Fall back to downstream signed-token verification
+    }
+    return next();
+  };
+};
+
+module.exports = { createAuthMiddleware, createOptionalAuthMiddleware };

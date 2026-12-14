@@ -5,12 +5,15 @@ const { createChatRoutes } = require('./chatRoutes');
 const { createGroupRoutes } = require('./groupRoutes');
 const { createUploadRoutes } = require('./uploadRoutes');
 const { createHealthRoutes } = require('./healthRoutes');
+const { createWatchPartyRoutes } = require('./watchPartyRoutes');
 
 const createApiRouter = ({
   controllers,
   protect,
+  optionalAuth,
   limiters,
   uploadMiddleware,
+  chunkUploadMiddleware,
 }) => {
   const router = express.Router();
 
@@ -32,6 +35,16 @@ const createApiRouter = ({
       uploadController: controllers.upload,
       uploadMiddleware,
       protect,
+      uploadLimiter: limiters.uploadLimiter,
+    }),
+  );
+  router.use(
+    '/watch-party',
+    createWatchPartyRoutes({
+      watchPartyController: controllers.watchParty,
+      chunkUploadMiddleware,
+      protect,
+      optionalAuth,
       uploadLimiter: limiters.uploadLimiter,
     }),
   );

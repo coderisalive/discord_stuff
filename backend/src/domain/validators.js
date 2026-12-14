@@ -100,6 +100,9 @@ const messageContentBase = {
   stickerUrl: optionalUrl,
   animationType: z.enum(['static', 'gif', 'lottie']).default('static'),
   messageType: z.enum(['text', 'image', 'audio', 'sticker', 'gif']).optional(),
+  type: z.enum(['watch_party_invite', 'screen_share_invite']).optional(),
+  roomId: z.string().trim().min(1).max(128).optional(),
+  roomCode: z.string().trim().min(1).max(32).optional(),
   isViewOnce: z.boolean().default(false),
 };
 

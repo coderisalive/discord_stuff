@@ -65,8 +65,18 @@ export const AuthProvider = ({ children }) => {
 
   const currentUid = user?.firebaseUID || user?.uid || null;
 
+  const requireAuthClient = () => {
+    if (!auth) {
+      throw new Error(
+        'Firebase client is not configured. Create frontend/.env from frontend/.env.example with your VITE_FIREBASE_* credentials.',
+      );
+    }
+    return auth;
+  };
+
   const signupWithE2EE = useCallback(async (email, password, name, recoveryPassphrase) => {
-    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+    const authClient = requireAuthClient();
+    const userCredential = await createUserWithEmailAndPassword(authClient, email, password);
     await updateFirebaseProfile(userCredential.user, { displayName: name });
 
     const { publicKey, encryptedPrivateKey } = await keyManagerRef.current.initializeIdentity(
@@ -86,6 +96,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const login = useCallback(async (identifier, password) => {
+    const authClient = requireAuthClient();
     let email = identifier;
     try {
       const resolved = await authApi.resolveIdentifier(identifier);
@@ -93,7 +104,7 @@ export const AuthProvider = ({ children }) => {
     } catch {
       // Fallback to treating identifier as email directly
     }
-    return signInWithEmailAndPassword(auth, email, password);
+    return signInWithEmailAndPassword(authClient, email, password);
   }, []);
 
   const recoverAccount = useCallback(
@@ -114,7 +125,9 @@ export const AuthProvider = ({ children }) => {
 
   const logout = useCallback(async () => {
     keyManagerRef.current.clearCaches();
-    await signOut(auth);
+    if (auth) {
+      await signOut(auth);
+    }
   }, []);
 
   const updateProfile = useCallback(async (newName, newAvatar = null, newAvatarFileId = null) => {

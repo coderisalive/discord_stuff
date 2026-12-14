@@ -22,6 +22,8 @@ const MessageBubble = ({
   onDeleteForEveryone,
   onOpenViewOnce,
   onJoinGame,
+  onJoinWatchParty,
+  onJoinScreenShare,
 }) => (
   <div className={`message-wrapper ${isMine ? 'sent' : 'received'}`}>
     <div className={`message-bubble ${m.messageType === 'sticker' || m.messageType === 'gif' ? 'media-bubble' : ''}`}>
@@ -153,6 +155,48 @@ const MessageBubble = ({
       {m.type === 'game' && m.text?.includes('secret number') && (
         <div className="inline-game-container">
           <NumberGuess gameId={m.gameId} socket={socket} onGameEnd={() => {}} />
+        </div>
+      )}
+
+      {m.type === 'watch_party_invite' && (
+        <div className="game-invite-card">
+          <div className="game-invite-header">
+            <span className="game-icon">🎬</span>
+            <div className="game-invite-info">
+              <p className="game-invite-title">Movie Watch Party</p>
+              <p className="game-invite-desc">Room Code: {m.roomCode || m.roomId}</p>
+            </div>
+          </div>
+          {onJoinWatchParty && (
+            <button
+              type="button"
+              className="game-join-btn"
+              onClick={() => onJoinWatchParty({ roomId: m.roomId, roomCode: m.roomCode })}
+            >
+              Join Watch Party
+            </button>
+          )}
+        </div>
+      )}
+
+      {m.type === 'screen_share_invite' && (
+        <div className="game-invite-card">
+          <div className="game-invite-header">
+            <span className="game-icon">🖥️</span>
+            <div className="game-invite-info">
+              <p className="game-invite-title">Live Screen Share</p>
+              <p className="game-invite-desc">Join real-time screen &amp; audio stream</p>
+            </div>
+          </div>
+          {onJoinScreenShare && (
+            <button
+              type="button"
+              className="game-join-btn"
+              onClick={() => onJoinScreenShare(m.roomId)}
+            >
+              Join Screen Share
+            </button>
+          )}
         </div>
       )}
 

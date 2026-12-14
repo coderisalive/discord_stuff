@@ -10,6 +10,7 @@ const startServer = () => {
     services,
     repositories,
     mediaStorage,
+    movieStorage,
     firebase,
     corsOriginCheck,
     setRealtimeEmitter,
@@ -33,6 +34,8 @@ const startServer = () => {
   const cleanupTask = initCleanupJob({
     uploadRepository: repositories.uploadRepository,
     mediaStorage,
+    movieRepository: repositories.movieRepository,
+    movieStorage,
     logger,
   });
 

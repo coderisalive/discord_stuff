@@ -238,7 +238,17 @@ export const useChatMessages = ({
   }, [socket, chatId, activeChatId, isGroup, targetUid, currentUid, decryptItem]);
 
   const sendMessage = useCallback(
-    async ({ text = '', imageUrl = null, audioUrl = null, stickerData = null, gifUrl = null, isViewOnce = false }) => {
+    async ({
+      text = '',
+      imageUrl = null,
+      audioUrl = null,
+      stickerData = null,
+      gifUrl = null,
+      isViewOnce = false,
+      type = undefined,
+      roomId = undefined,
+      roomCode = undefined,
+    }) => {
       if ((!text.trim() && !imageUrl && !audioUrl && !stickerData && !gifUrl) || !socket) return false;
 
       const timestamp = Date.now();
@@ -258,7 +268,7 @@ export const useChatMessages = ({
               : 'text';
 
       let encryptedPayload = { encryptedText: null, iv: null };
-      if (text.trim() && messageType === 'text') {
+      if (text.trim() && messageType === 'text' && !type) {
         try {
           const sharedKey = isGroup
             ? await getGroupKey(chatId)
@@ -284,6 +294,9 @@ export const useChatMessages = ({
         stickerUrl: stickerData?.url || gifUrl || null,
         animationType: stickerData?.type || (gifUrl ? 'gif' : 'static'),
         messageType,
+        ...(type ? { type } : {}),
+        ...(roomId ? { roomId } : {}),
+        ...(roomCode ? { roomCode } : {}),
         senderName: user?.name,
         senderEmail: user?.email?.toLowerCase() || '',
         isViewOnce,
@@ -311,6 +324,9 @@ export const useChatMessages = ({
           stickerUrl: payload.stickerUrl,
           animationType: payload.animationType,
           messageType,
+          ...(type ? { type } : {}),
+          ...(roomId ? { roomId } : {}),
+          ...(roomCode ? { roomCode } : {}),
           senderId: currentUid,
           senderName: user?.name,
           timestamp,

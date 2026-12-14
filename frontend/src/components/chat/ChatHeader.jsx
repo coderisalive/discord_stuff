@@ -9,6 +9,8 @@ const ChatHeader = ({
   onBack,
   onStartVoiceCall,
   onStartVideoCall,
+  onStartWatchParty,
+  onStartScreenShare,
   onOpenGroupInfo,
   onOpenChatInfo,
   onOpenAddMember,
@@ -73,7 +75,32 @@ const ChatHeader = ({
                 <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
               </svg>
             </button>
+            {onStartScreenShare && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onStartScreenShare}
+                title="Live Screen Share"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                  <path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z" />
+                </svg>
+              </button>
+            )}
           </>
+        )}
+
+        {onStartWatchParty && (
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onStartWatchParty}
+            title="Watch Party"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+              <path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z" />
+            </svg>
+          </button>
         )}
 
         <button

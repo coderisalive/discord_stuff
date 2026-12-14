@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+const path = require('path');
 const dotenv = require('dotenv');
 const { z } = require('zod');
 
@@ -11,23 +13,34 @@ const DEFAULT_CORS_PATTERNS = [
   '^https://bit-chathub\\.onrender\\.com$',
 ];
 
+const emptyToUndefined = (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(5001),
-  CORS_ORIGINS: z.string().optional(),
-  FIREBASE_SERVICE_ACCOUNT: z.string().optional(),
-  FIREBASE_DATABASE_URL: z.string().url().optional(),
-  FIREBASE_API_KEY: z.string().optional(),
-  IMAGEKIT_PUBLIC_KEY: z.string().optional(),
-  IMAGEKIT_PRIVATE_KEY: z.string().optional(),
-  IMAGEKIT_URL_ENDPOINT: z.string().optional(),
-  REDIS_URL: z.string().optional(),
+  CORS_ORIGINS: z.preprocess(emptyToUndefined, z.string().optional()),
+  FIREBASE_SERVICE_ACCOUNT: z.preprocess(emptyToUndefined, z.string().optional()),
+  FIREBASE_DATABASE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
+  FIREBASE_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  IMAGEKIT_PUBLIC_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  IMAGEKIT_PRIVATE_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  IMAGEKIT_URL_ENDPOINT: z.preprocess(emptyToUndefined, z.string().optional()),
+  REDIS_URL: z.preprocess(emptyToUndefined, z.string().optional()),
   UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(5 * 1024 * 1024),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
   GAME_TTL_MS: z.coerce.number().int().positive().default(2 * 60 * 60 * 1000),
+  MOVIE_STORAGE_DIR: z.preprocess(
+    emptyToUndefined,
+    z.string().default(path.resolve(__dirname, '../../storage/movies')),
+  ),
+  MOVIE_MAX_BYTES: z.coerce.number().int().positive().default(2 * 1024 * 1024 * 1024),
+  MOVIE_CHUNK_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
+  MOVIE_TTL_MS: z.coerce.number().int().positive().default(24 * 60 * 60 * 1000),
+  MOVIE_DOWNLOAD_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  FFPROBE_PATH: z.preprocess(emptyToUndefined, z.string().optional()),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 
@@ -42,6 +55,8 @@ const parseEnv = (rawEnv = process.env) => {
 
   return {
     ...parsed,
+    MOVIE_DOWNLOAD_SECRET:
+      parsed.MOVIE_DOWNLOAD_SECRET || crypto.randomBytes(32).toString('hex'),
     corsAllowedOrigins,
     corsAllowedPatterns: DEFAULT_CORS_PATTERNS.map((pattern) => new RegExp(pattern)),
   };

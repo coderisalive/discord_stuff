@@ -71,5 +71,22 @@ service cloud.firestore {
       allow read: if isSignedIn() && (request.auth.uid in resource.data.players);
       allow write: if false;
     }
+
+    // --- WATCH PARTY ROOMS & MOVIES ---
+    match /movies/{movieId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /movieRooms/{roomId} {
+      allow read: if isSignedIn() && (request.auth.uid in resource.data.participants);
+      allow write: if false;
+
+      match /participants/{userId} {
+        allow read: if isSignedIn() &&
+          (request.auth.uid in get(/databases/$(database)/documents/movieRooms/$(roomId)).data.participants);
+        allow write: if false;
+      }
+    }
   }
 }

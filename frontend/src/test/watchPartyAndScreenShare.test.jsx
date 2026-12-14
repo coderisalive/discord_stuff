@@ -1,0 +1,258 @@
+import React, { useRef } from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createHash } from 'node:crypto';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import { createStreamingSha256, computeBlobSha256 } from '../utils/sha256Stream';
+import { useWatchPartySync } from '../hooks/useWatchPartySync';
+import WatchPartyModal from '../components/watchparty/WatchPartyModal';
+import ScreenShareModal from '../components/screenshare/ScreenShareModal';
+
+const createMockSocket = () => {
+  const listeners = new Map();
+  return {
+    emit: vi.fn(),
+    on: vi.fn((event, cb) => {
+      if (!listeners.has(event)) listeners.set(event, new Set());
+      listeners.get(event).add(cb);
+    }),
+    off: vi.fn((event, cb) => {
+      listeners.get(event)?.delete(cb);
+    }),
+    trigger: (event, payload) => {
+      listeners.get(event)?.forEach((cb) => cb(payload));
+    },
+  };
+};
+
+describe('Watch Party & Screen Sharing frontend unit and component tests', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('computes streaming SHA-256 identically to Node crypto across chunk boundaries', async () => {
+    const data = new Uint8Array(150_000);
+    for (let i = 0; i < data.length; i += 1) data[i] = (i * 31) % 256;
+
+    const expected = createHash('sha256').update(data).digest('hex');
+
+    const hasher = createStreamingSha256();
+    hasher.update(data.subarray(0, 12345));
+    hasher.update(data.subarray(12345, 70001));
+    hasher.update(data.subarray(70001));
+    expect(hasher.digestHex()).toBe(expected);
+
+    const blob = new Blob([data]);
+    expect(await computeBlobSha256(blob)).toBe(expected);
+  });
+
+  it('corrects drift smoothly or via seek without causing outbound sync loops', async () => {
+    const socket = createMockSocket();
+    const fakeVideo = {
+      currentTime: 10,
+      playbackRate: 1,
+      paused: false,
+      play: vi.fn(async () => {}),
+      pause: vi.fn(),
+    };
+
+    const SyncHarness = ({ connected = true, playback }) => {
+      const ref = useRef(fakeVideo);
+      const { syncStatus } = useWatchPartySync({
+        videoRef: ref,
+        socket,
+        isConnected: connected,
+        roomState: { room: { roomId: 'wp1', status: 'PLAYING' }, playback },
+        isHost: false,
+        clockOffsetMs: 0,
+      });
+      return <div data-testid="sync-status">{syncStatus}</div>;
+    };
+
+    const now = Date.now();
+    const { rerender } = render(
+      <SyncHarness
+        connected
+        playback={{
+          currentPosition: 10,
+          isPlaying: true,
+          playbackRate: 1,
+          lastStateUpdateAt: now,
+          sequenceNumber: 1,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-status')).toHaveTextContent('synced');
+    // Remote sync must not emit movie:play / movie:seek back to server
+    expect(socket.emit).not.toHaveBeenCalledWith('movie:play', expect.anything());
+
+    // Small drift (+0.35s ahead) -> gentle playbackRate nudge down
+    fakeVideo.currentTime = 12.35;
+    act(() => {
+      socket.trigger('movie:sync', {
+        roomId: 'wp1',
+        expectedPosition: 12.0,
+        isPlaying: true,
+        playbackRate: 1,
+        serverTime: Date.now(),
+      });
+    });
+    expect(fakeVideo.playbackRate).toBeLessThan(1);
+
+    // Large drift (+3.0s) -> hard seek back to authoritative position
+    fakeVideo.currentTime = 15.0;
+    act(() => {
+      socket.trigger('movie:sync', {
+        roomId: 'wp1',
+        expectedPosition: 12.0,
+        isPlaying: true,
+        playbackRate: 1,
+        serverTime: Date.now(),
+      });
+    });
+    expect(fakeVideo.currentTime).toBeCloseTo(12.0, 1);
+
+    // Disconnected -> RED status
+    rerender(<SyncHarness connected={false} playback={null} />);
+    expect(screen.getByTestId('sync-status')).toHaveTextContent('disconnected');
+  });
+
+  it('renders WatchPartyModal with locked Ready Together & Invite button for unverified guest', () => {
+    const socket = createMockSocket();
+    const onInvite = vi.fn();
+    const initialRoom = {
+      room: {
+        roomId: 'wp-1',
+        roomCode: 'WP-ABC123',
+        hostId: 'host1',
+        title: 'Friday Movie Night',
+        status: 'AVAILABLE',
+      },
+      movie: {
+        movieId: 'mov-1',
+        originalFileName: 'trailer.mp4',
+        fileSize: 10485760,
+        resolution: '1920x1080',
+        videoCodec: 'h264',
+        sha256: 'deadbeef'.repeat(8),
+      },
+      participants: [
+        { userId: 'host1', name: 'Alice', isHost: true, verified: true, ready: true },
+        { userId: 'guest1', name: 'Bob', isHost: false, verified: false, ready: false, downloadStatus: 'idle' },
+      ],
+      playback: { currentPosition: 0, isPlaying: false, playbackRate: 1, lastStateUpdateAt: Date.now(), sequenceNumber: 0 },
+    };
+
+    render(
+      <WatchPartyModal
+        socket={socket}
+        isConnected
+        currentUid="guest1"
+        initialRoom={initialRoom}
+        onInviteChat={onInvite}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByText(/Friday Movie Night/)).toBeInTheDocument();
+    expect(screen.getByText('WP-ABC123')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download & Verify Movie/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ready Together/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Play/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Invite Friend/i }));
+    expect(onInvite).toHaveBeenCalledWith({ roomId: 'wp-1', roomCode: 'WP-ABC123' });
+  });
+
+  it('handles ScreenShareModal WebRTC permission denial and offer/stop flow', async () => {
+    const socket = createMockSocket();
+
+    // Mock RTCPeerConnection
+    const fakePc = {
+      addTrack: vi.fn(),
+      removeTrack: vi.fn(),
+      getSenders: vi.fn(() => []),
+      createDataChannel: vi.fn(() => ({ close: vi.fn() })),
+      createOffer: vi.fn(async () => ({ type: 'offer', sdp: 'v=0' })),
+      createAnswer: vi.fn(async () => ({ type: 'answer', sdp: 'v=0' })),
+      setLocalDescription: vi.fn(async () => {}),
+      setRemoteDescription: vi.fn(async () => {}),
+      addIceCandidate: vi.fn(async () => {}),
+      close: vi.fn(),
+    };
+    globalThis.RTCPeerConnection = vi.fn(function MockPC() {
+      return fakePc;
+    });
+    globalThis.RTCSessionDescription = vi.fn((d) => d);
+    globalThis.RTCIceCandidate = vi.fn((c) => c);
+    globalThis.MediaStream = vi.fn(function MockMediaStream(tracks = []) {
+      return { getTracks: () => tracks, addTrack: vi.fn() };
+    });
+
+    // 1. Permission denied case
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getDisplayMedia: vi.fn(async () => {
+          const err = new Error('Permission denied');
+          err.name = 'NotAllowedError';
+          throw err;
+        }),
+        getUserMedia: vi.fn(),
+      },
+    });
+
+    const onClose = vi.fn();
+    render(
+      <ScreenShareModal
+        socket={socket}
+        roomId="ss_1"
+        currentUid="u1"
+        onInviteChat={() => {}}
+        onClose={onClose}
+      />,
+    );
+
+    expect(socket.emit).toHaveBeenCalledWith('screen:join', { roomId: 'ss_1' });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Share Screen/i }));
+    });
+    expect(screen.getByText(/Screen sharing permission was denied/i)).toBeInTheDocument();
+
+    // 2. Successful screen share + offer exchange + stop
+    const fakeTrack = { stop: vi.fn(), kind: 'video', onended: null };
+    const fakeStream = {
+      getTracks: () => [fakeTrack],
+      getVideoTracks: () => [fakeTrack],
+      getAudioTracks: () => [],
+    };
+    navigator.mediaDevices.getDisplayMedia = vi.fn(async () => fakeStream);
+
+    act(() => {
+      socket.trigger('screen:room-state', {
+        roomId: 'ss_1',
+        participants: [
+          { uid: 'u1', name: 'Alice', isHost: true },
+          { uid: 'u2', name: 'Bob', isHost: false },
+        ],
+      });
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Share Screen/i }));
+    });
+
+    expect(socket.emit).toHaveBeenCalledWith(
+      'screen:offer',
+      expect.objectContaining({ roomId: 'ss_1', to: 'u2' }),
+    );
+
+    // Stop sharing
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Stop Sharing/i }));
+    });
+    expect(fakeTrack.stop).toHaveBeenCalled();
+    expect(socket.emit).toHaveBeenCalledWith('screen:stop', { roomId: 'ss_1' });
+  });
+});
