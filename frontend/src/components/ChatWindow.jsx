@@ -118,7 +118,7 @@ const ChatWindow = ({ chat, onBack }) => {
   const handleStartWatchParty = async () => {
     try {
       const snapshot = await watchPartyApi.createRoom({
-        title: `${chat.name} — Watch Party`,
+        title: `Watch Party: ${chat.name}`,
         maxParticipants: 2,
       });
       setWatchPartyRoom(snapshot);
@@ -197,7 +197,7 @@ const ChatWindow = ({ chat, onBack }) => {
             placeholder="Search messages..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '6px', background: 'var(--bg)', color: 'white', border: '1px solid var(--border)' }}
+            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', background: 'var(--elevated)', color: 'var(--text-main)', border: '1px solid var(--border)' }}
             autoFocus
           />
         </div>
@@ -253,7 +253,7 @@ const ChatWindow = ({ chat, onBack }) => {
             ))}
 
             {messages.length === 0 && (
-              <div className="empty-chat-msg">No messages here yet. Say hi! 👋</div>
+              <div className="empty-chat-msg">No messages yet. Say hello.</div>
             )}
             <div ref={messagesEndRef} />
           </div>
@@ -301,6 +301,9 @@ const ChatWindow = ({ chat, onBack }) => {
           isConnected={isConnected}
           currentUid={currentUid}
           initialRoom={watchPartyRoom}
+          chatName={chat?.name}
+          chatMessages={messages}
+          onSendChatMessage={sendMessage}
           onInviteChat={handleInviteWatchParty}
           onClose={() => setWatchPartyRoom(null)}
         />

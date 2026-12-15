@@ -121,23 +121,9 @@ const ChatHeader = ({
             </svg>
           </button>
           {showDropdown && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '100%',
-                right: 0,
-                background: 'var(--bg)',
-                borderRadius: '8px',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
-                zIndex: 100,
-                minWidth: '160px',
-                overflow: 'hidden',
-                border: '1px solid var(--border)',
-              }}
-            >
+            <div className="chat-dropdown-menu">
               <button
                 type="button"
-                style={{ width: '100%', padding: '12px 16px', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid var(--border)', color: 'white', cursor: 'pointer', fontSize: '14px' }}
                 onClick={() => {
                   onToggleSearch();
                   setShowDropdown(false);
@@ -149,7 +135,6 @@ const ChatHeader = ({
                 <>
                   <button
                     type="button"
-                    style={{ width: '100%', padding: '12px 16px', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid var(--border)', color: 'white', cursor: 'pointer', fontSize: '14px' }}
                     onClick={() => {
                       onOpenAddMember();
                       setShowDropdown(false);
@@ -159,7 +144,6 @@ const ChatHeader = ({
                   </button>
                   <button
                     type="button"
-                    style={{ width: '100%', padding: '12px 16px', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid var(--border)', color: 'white', cursor: 'pointer', fontSize: '14px' }}
                     onClick={() => {
                       onOpenGroupInfo();
                       setShowDropdown(false);
@@ -171,7 +155,6 @@ const ChatHeader = ({
               ) : (
                 <button
                   type="button"
-                  style={{ width: '100%', padding: '12px 16px', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid var(--border)', color: 'white', cursor: 'pointer', fontSize: '14px' }}
                   onClick={() => {
                     onOpenChatInfo();
                     setShowDropdown(false);
@@ -182,7 +165,7 @@ const ChatHeader = ({
               )}
               <button
                 type="button"
-                style={{ width: '100%', padding: '12px 16px', textAlign: 'left', background: 'none', border: 'none', color: '#ff6b6b', cursor: 'pointer', fontSize: '14px' }}
+                className="danger"
                 onClick={() => {
                   setShowDropdown(false);
                   onClearChat();

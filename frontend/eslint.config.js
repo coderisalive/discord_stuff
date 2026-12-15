@@ -26,7 +26,7 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
       'react-refresh/only-export-components': [
         'warn',
-        { allowConstantExport: true, allowExportNames: ['useAuth', 'useSocket', 'useCalling', 'getChatId'] },
+        { allowConstantExport: true, allowExportNames: ['useAuth', 'useSocket', 'useCalling', 'useTheme', 'getChatId'] },
       ],
     },
   },

@@ -4,6 +4,7 @@ import { useChatsList } from '../hooks/useChatsList';
 import CreateGroupModal from './CreateGroupModal';
 import ProfileDrawer from './sidebar/ProfileDrawer';
 import NewChatDrawer from './sidebar/NewChatDrawer';
+import ThemeToggle from './ThemeToggle';
 
 const Sidebar = ({ onChatSelect, selectedChatId }) => {
   const {
@@ -66,7 +67,7 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
           `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
             newUser.name || contactUid,
           )}`,
-        lastMessage: 'Say hi! 👋',
+        lastMessage: 'Say hello',
         lastMessageTime: Date.now(),
         unread: 0,
         favourite: false,
@@ -133,12 +134,13 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
                 <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
               </svg>
             </button>
+            <ThemeToggle compact />
           </div>
         </div>
 
         <div className="search-container">
           <div className="search-bar">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="rgba(255,255,255,0.5)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
               <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
             </svg>
             <input
@@ -198,7 +200,7 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
                       width: 10,
                       height: 10,
                       borderRadius: '50%',
-                      background: '#22c55e',
+                      background: 'var(--status-ok)',
                       border: '2px solid var(--bg)',
                     }}
                     title="Online"
@@ -218,7 +220,7 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
                   </span>
                 </div>
                 <div className="chat-info-bottom">
-                  <p className="latest-msg">{chat.lastMessage || 'Say hi! 👋'}</p>
+                  <p className="latest-msg">{chat.lastMessage || 'Say hello'}</p>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', pointerEvents: 'auto' }}>
                     {chat.unread > 0 && <span className="unread-badge">{chat.unread}</span>}
                     {!chat.isGroup && (
@@ -243,7 +245,7 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
       </div>
 
       <div className="sidebar-footer">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="rgba(255,255,255,0.4)">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
           <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z" />
         </svg>
         <span>Your personal messages are end-to-end encrypted</span>
@@ -262,7 +264,7 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
       {profileModalChat && (
         <div className="modal-overlay" onClick={() => setProfileModalChat(null)}>
           <div
-            className="auth-card"
+            className="modal-content"
             style={{ maxWidth: '350px', textAlign: 'center', padding: '30px', position: 'relative' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -289,13 +291,13 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
             />
             <h2 style={{ marginBottom: '8px', wordBreak: 'break-word' }}>{profileModalChat.name}</h2>
             {profileModalChat.email && (
-              <p style={{ color: 'var(--text-secondary)', marginBottom: '8px', fontSize: '15px', wordBreak: 'break-word' }}>
-                ✉️ {profileModalChat.email}
+              <p className="mono-text" style={{ color: 'var(--text-secondary)', marginBottom: '8px', fontSize: '14px', wordBreak: 'break-word' }}>
+                {profileModalChat.email}
               </p>
             )}
             {profileModalChat.isGroup && (
-              <p style={{ color: 'var(--text-secondary)', marginBottom: '8px', fontSize: '15px' }}>
-                👥 Group Chat
+              <p style={{ color: 'var(--text-secondary)', marginBottom: '8px', fontSize: '14px' }}>
+                Group Chat
               </p>
             )}
           </div>

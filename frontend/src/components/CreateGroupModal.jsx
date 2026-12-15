@@ -80,7 +80,7 @@ const CreateGroupModal = ({ onClose, onSuccess }) => {
 
   return (
     <div className="modal-overlay">
-      <div className="auth-card" style={{ maxWidth: '500px' }}>
+      <div className="modal-content" style={{ maxWidth: '500px' }}>
         <h2>Create New Group</h2>
         <p>Give your group a name and add members.</p>
         
@@ -111,24 +111,25 @@ const CreateGroupModal = ({ onClose, onSuccess }) => {
                   }
                 }}
               />
-              <button 
-                type="button" 
+              <button
+                type="button"
+                className="btn"
                 onClick={handleAddByEmail}
                 disabled={isSearching || !emailInput.trim()}
                 style={{
                   padding: '10px 16px',
                   background: 'var(--accent)',
-                  color: 'white',
+                  color: 'var(--accent-ink)',
                   border: 'none',
-                  borderRadius: '6px',
+                  borderRadius: '8px',
                   cursor: 'pointer',
-                  fontWeight: '500'
+                  fontWeight: '600',
                 }}
               >
                 {isSearching ? '...' : 'Add'}
               </button>
             </div>
-            {searchError && <div style={{ color: '#ff6b6b', fontSize: '13px', marginTop: '6px' }}>{searchError}</div>}
+            {searchError && <div style={{ color: 'var(--status-err)', fontSize: '13px', marginTop: '6px' }}>{searchError}</div>}
           </div>
 
           <div className="form-group" style={{ marginBottom: '0' }}>
@@ -183,10 +184,10 @@ const CreateGroupModal = ({ onClose, onSuccess }) => {
           </div>
 
           <div style={{ display: 'flex', gap: '12px' }}>
-            <button 
-              type="button" 
-              className="btn-secondary" 
-              style={{ flex: 1, background: 'rgba(255,255,255,0.05)', color: 'white', border: 'none', padding: '12px', borderRadius: '4px', cursor: 'pointer' }}
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ flex: 1 }}
               onClick={onClose}
             >
               Cancel

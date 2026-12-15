@@ -54,7 +54,7 @@ const TicTacToe = ({ gameId, socket, currentUserId }) => {
     if (game.winner === 'draw') {
       statusMsg = "It's a draw!";
     } else {
-      statusMsg = game.winner === currentUserId ? "You won! 🎉" : "You lost. 💀";
+      statusMsg = game.winner === currentUserId ? "You won." : "You lost.";
     }
   }
 

@@ -110,9 +110,8 @@ export const CallingProvider = ({ children }) => {
       const nextEnabled = !audioTrack.enabled;
       audioTrack.enabled = nextEnabled;
       setIsMuted(!nextEnabled);
-      toast.success(nextEnabled ? 'Microphone Unmuted' : 'Microphone Muted', {
+      toast.success(nextEnabled ? 'Microphone unmuted' : 'Microphone muted', {
         id: 'mute-toast',
-        icon: nextEnabled ? '🎤' : '🔇',
       });
     }
   }, [webrtc]);

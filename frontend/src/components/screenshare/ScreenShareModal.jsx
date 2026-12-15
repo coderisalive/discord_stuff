@@ -59,7 +59,7 @@ const ScreenShareModal = ({ socket, roomId, currentUid, onInviteChat, onClose })
       <div className="wp-shell" role="dialog" aria-label="Live Screen Sharing">
         <div className="wp-header">
           <div className="wp-header-left">
-            <h3 className="wp-title">🖥️ Live Screen Sharing</h3>
+            <h3 className="wp-title">Live Screen Sharing</h3>
             <span className="wp-code-pill" style={{ cursor: 'default' }}>
               ICE: {connectionState}
             </span>
@@ -103,7 +103,7 @@ const ScreenShareModal = ({ socket, roomId, currentUid, onInviteChat, onClose })
 
         <div className="wp-body">
           <div className="wp-stage" ref={stageRef}>
-            <div className="wp-video-wrap">
+            <div className={`wp-video-wrap ${activeStageStream ? '' : 'is-empty'}`}>
               {activeStageStream ? (
                 <video
                   ref={mainVideoRef}
@@ -119,12 +119,12 @@ const ScreenShareModal = ({ socket, roomId, currentUid, onInviteChat, onClose })
                     Click <strong>Share Screen</strong> below to broadcast your entire screen, an
                     application window, or a browser tab.
                   </p>
-                  <p style={{ fontSize: 12, color: '#949ba4' }}>
-                    Note: System/tab audio sharing depends on your OS and browser (Chromium on
-                    Windows/ChromeOS supports full system &amp; tab audio; macOS/Firefox may only
-                    capture tab or mic audio).
+                  <p className="wp-hint-text">
+                    Note: System or tab audio sharing depends on your OS and browser (Chromium on
+                    Windows/ChromeOS supports system and tab audio; macOS and Firefox may only
+                    capture tab or microphone audio).
                   </p>
-                  {error && <p style={{ color: '#f23f43', marginTop: 10 }}>{error}</p>}
+                  {error && <p className="wp-alert-text">{error}</p>}
                 </div>
               )}
 
@@ -138,11 +138,11 @@ const ScreenShareModal = ({ socket, roomId, currentUid, onInviteChat, onClose })
             <div className="ss-dock">
               {isScreenSharing ? (
                 <button type="button" className="wp-btn wp-btn-danger" onClick={stopScreenSharing}>
-                  ⏹ Stop Sharing
+                  Stop Sharing
                 </button>
               ) : (
                 <button type="button" className="wp-btn wp-btn-primary" onClick={startScreenSharing}>
-                  🖥️ Share Screen
+                  Share Screen
                 </button>
               )}
 
@@ -151,7 +151,7 @@ const ScreenShareModal = ({ socket, roomId, currentUid, onInviteChat, onClose })
                 className={`wp-btn ${isMicMuted ? 'wp-btn-secondary' : 'wp-btn-success'}`}
                 onClick={toggleMic}
               >
-                {isMicMuted ? '🔇 Mic Muted' : '🎤 Mic Active'}
+                {isMicMuted ? 'Mic Muted' : 'Mic Active'}
               </button>
 
               <button
@@ -159,11 +159,11 @@ const ScreenShareModal = ({ socket, roomId, currentUid, onInviteChat, onClose })
                 className={`wp-btn ${isCameraOn ? 'wp-btn-success' : 'wp-btn-secondary'}`}
                 onClick={toggleCamera}
               >
-                {isCameraOn ? '📹 Camera On' : '📷 Camera Off'}
+                {isCameraOn ? 'Camera On' : 'Camera Off'}
               </button>
 
               <button type="button" className="wp-btn wp-btn-secondary" onClick={handleFullscreen}>
-                ⛶ Fullscreen
+                Fullscreen
               </button>
             </div>
           </div>
@@ -171,8 +171,8 @@ const ScreenShareModal = ({ socket, roomId, currentUid, onInviteChat, onClose })
           <aside className="wp-sidebar">
             <div className="wp-card">
               <h4>Session Info</h4>
-              <p style={{ fontSize: 12, color: '#b5bac1', margin: 0 }}>
-                Native 1:1 WebRTC peer session with STUN/TURN support and automatic ICE restart.
+              <p className="wp-hint-text" style={{ margin: 0 }}>
+                1:1 WebRTC peer session with STUN/TURN support and automatic ICE restart.
               </p>
             </div>
 
@@ -192,7 +192,7 @@ const ScreenShareModal = ({ socket, roomId, currentUid, onInviteChat, onClose })
                       <span>{p.name}</span>
                       {p.isHost && <span className="wp-badge wp-badge-host">Host</span>}
                     </div>
-                    <div style={{ fontSize: 11, color: '#949ba4', marginTop: 2 }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
                       {p.micMuted ? 'Muted' : 'Mic On'} • {p.cameraOn ? 'Cam On' : 'Cam Off'}
                       {p.screenSharing ? ' • Sharing' : ''}
                     </div>

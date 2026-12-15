@@ -22,13 +22,13 @@ const RecoveryModal = () => {
   };
 
   return (
-    <div className="modal-overlay" style={{ zIndex: 9999, background: 'rgba(0,0,0,0.9)', backdropFilter: 'blur(10px)' }}>
-      <div className="auth-card" style={{ maxWidth: '450px', border: '1px solid var(--accent)' }}>
+    <div className="modal-overlay" style={{ zIndex: 9999 }}>
+      <div className="modal-content" style={{ maxWidth: '450px', border: '1px solid var(--accent)' }}>
         <div style={{ textAlign: 'center', marginBottom: '25px' }}>
-          <div style={{ 
-            width: '60px', 
-            height: '60px', 
-            background: 'rgba(138, 43, 226, 0.2)', 
+          <div style={{
+            width: '60px',
+            height: '60px',
+            background: 'var(--accent-soft)',
             borderRadius: '50%', 
             display: 'flex', 
             alignItems: 'center', 
@@ -59,12 +59,12 @@ const RecoveryModal = () => {
           </div>
 
           <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '12px' }} disabled={isRecovering}>
-            {isRecovering ? 'Unlocking Identity...' : 'Restore Access'}
+            {isRecovering ? 'Restoring Access...' : 'Restore Access'}
           </button>
         </form>
 
         <div style={{ marginTop: '25px', paddingTop: '20px', borderTop: '1px solid var(--border)', textAlign: 'center' }}>
-          <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', marginBottom: '15px' }}>
+          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '15px' }}>
             If you forgot your passphrase, you can continue, but your previous message history will remain unreadable.
           </p>
           <button 

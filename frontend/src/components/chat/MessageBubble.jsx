@@ -124,7 +124,12 @@ const MessageBubble = ({
       {m.type === 'game_invite' && (
         <div className="game-invite-card">
           <div className="game-invite-header">
-            <span className="game-icon">🎮</span>
+            <span className="game-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="2" y="6" width="20" height="12" rx="4" />
+                <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01" />
+              </svg>
+            </span>
             <div className="game-invite-info">
               <p className="game-invite-title">Game Invitation</p>
               <p className="game-invite-desc">
@@ -132,7 +137,7 @@ const MessageBubble = ({
                   ? 'Tic-Tac-Toe'
                   : m.gameType === 'numberguess'
                     ? 'Number Guess'
-                    : m.text?.replace('🎮 Join my game of ', '').replace('!', '')}
+                    : m.text?.replace('Join my game of ', '').replace('!', '')}
               </p>
             </div>
           </div>
@@ -161,10 +166,15 @@ const MessageBubble = ({
       {m.type === 'watch_party_invite' && (
         <div className="game-invite-card">
           <div className="game-invite-header">
-            <span className="game-icon">🎬</span>
+            <span className="game-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="2" y="4" width="20" height="16" rx="2" />
+                <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
             <div className="game-invite-info">
               <p className="game-invite-title">Movie Watch Party</p>
-              <p className="game-invite-desc">Room Code: {m.roomCode || m.roomId}</p>
+              <p className="game-invite-desc mono-text">Room Code: {m.roomCode || m.roomId}</p>
             </div>
           </div>
           {onJoinWatchParty && (
@@ -182,10 +192,15 @@ const MessageBubble = ({
       {m.type === 'screen_share_invite' && (
         <div className="game-invite-card">
           <div className="game-invite-header">
-            <span className="game-icon">🖥️</span>
+            <span className="game-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M8 21h8M12 17v4" />
+              </svg>
+            </span>
             <div className="game-invite-info">
               <p className="game-invite-title">Live Screen Share</p>
-              <p className="game-invite-desc">Join real-time screen &amp; audio stream</p>
+              <p className="game-invite-desc">Join live screen and audio stream</p>
             </div>
           </div>
           {onJoinScreenShare && (
@@ -204,7 +219,7 @@ const MessageBubble = ({
         <span className="message-time">{m.time}</span>
         {isMine && (
           <span className="read-receipt">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill={m.seen ? '#53bdeb' : '#8696a0'}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill={m.seen ? 'var(--status-info)' : 'var(--text-secondary)'}>
               <path d="M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM1 12l1.41-1.41L7.4 15.58 6 17 1 12z" />
             </svg>
           </span>

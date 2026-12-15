@@ -159,7 +159,10 @@ const MessageInput = ({
                   setShowGameMenu(false);
                 }}
               >
-                <span>🎮</span> Tic-Tac-Toe
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M9 3v18M15 3v18M3 9h18M3 15h18" />
+                </svg>
+                Tic-Tac-Toe
               </button>
               <button
                 type="button"
@@ -168,7 +171,10 @@ const MessageInput = ({
                   setShowGameMenu(false);
                 }}
               >
-                <span>🔢</span> Number Guess
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18" />
+                </svg>
+                Number Guess
               </button>
             </div>
           )}

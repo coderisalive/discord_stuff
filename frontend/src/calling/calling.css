@@ -6,16 +6,16 @@
     left: 0;
     width: 100vw;
     height: 100vh;
-    background: rgba(0, 0, 0, 0.85);
-    backdrop-filter: blur(10px);
+    background: var(--overlay-scrim, rgba(20, 22, 26, 0.8));
+    backdrop-filter: blur(8px);
     z-index: 9999;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    color: white;
-    font-family: 'Inter', sans-serif;
-    animation: fadeIn 0.3s ease-out;
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    animation: fadeIn 0.25s ease-out;
 }
 
 @keyframes fadeIn {
@@ -25,25 +25,25 @@
 
 .call-container {
     width: 100%;
-    max-width: 800px;
+    max-width: 820px;
     height: 100%;
     max-height: 600px;
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
     overflow: hidden;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-lg);
 }
 
 .remote-video-container {
     width: 100%;
     height: 100%;
     position: relative;
-    background: #111;
+    background: #14161a;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -61,11 +61,11 @@
     right: 20px;
     width: 180px;
     height: 120px;
-    background: #222;
-    border-radius: 12px;
+    background: #1b1e24;
+    border-radius: 10px;
     overflow: hidden;
-    border: 2px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+    border: 2px solid var(--accent);
+    box-shadow: var(--shadow-md);
     z-index: 10;
 }
 
@@ -73,7 +73,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transform: scaleX(-1); /* Mirror local video */
+    transform: scaleX(-1);
 }
 
 .call-info {
@@ -91,9 +91,9 @@
     height: 100px;
     border-radius: 50%;
     margin-bottom: 20px;
-    border: 3px solid var(--accent-primary, #6366f1);
+    border: 3px solid var(--accent);
     object-fit: cover;
-    box-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
+    box-shadow: 0 0 0 6px var(--accent-soft);
 }
 
 .caller-avatar.pulse {
@@ -101,98 +101,101 @@
 }
 
 @keyframes pulseAvatar {
-    0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7); }
-    70% { box-shadow: 0 0 0 20px rgba(99, 102, 241, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+    0% { box-shadow: 0 0 0 0 var(--accent-soft); }
+    70% { box-shadow: 0 0 0 18px transparent; }
+    100% { box-shadow: 0 0 0 0 transparent; }
 }
 
 .caller-name {
     font-size: 24px;
     font-weight: 600;
     margin-bottom: 8px;
+    color: var(--text-main);
 }
 
 .call-status {
-    font-size: 14px;
-    opacity: 0.7;
-    letter-spacing: 1px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
 .call-controls {
     position: absolute;
-    bottom: 40px;
+    bottom: 32px;
     display: flex;
-    gap: 20px;
+    gap: 16px;
     align-items: center;
     z-index: 20;
 }
 
 .control-btn {
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: none;
+    border: 1px solid var(--border);
     cursor: pointer;
-    transition: all 0.2s ease;
-    background: rgba(255, 255, 255, 0.1);
-    color: white;
-    backdrop-filter: blur(5px);
+    transition: background-color 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+    background: var(--elevated);
+    color: var(--text-main);
 }
 
 .control-btn:hover {
-    background: rgba(255, 255, 255, 0.2);
-    transform: scale(1.1);
+    background: var(--active-chat);
+    transform: translateY(-1px);
 }
 
 .control-btn.end {
-    background: #ef4444;
+    background: var(--status-err);
+    border-color: transparent;
+    color: #ffffff;
 }
 
 .control-btn.end:hover {
-    background: #dc2626;
-    box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
+    filter: brightness(0.92);
 }
 
 .control-btn.accept {
-    background: #10b981;
+    background: var(--status-ok);
+    border-color: transparent;
+    color: #ffffff;
 }
 
 .control-btn.accept:hover {
-    background: #059669;
-    box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+    filter: brightness(0.92);
 }
 
 .control-btn.off {
-    background: rgba(239, 68, 68, 0.2);
-    color: #ef4444;
+    background: var(--status-err-soft, rgba(197, 48, 48, 0.14));
+    border-color: var(--status-err);
+    color: var(--status-err);
 }
 
 .control-btn svg {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
 }
 
-/* Incoming Call Notification Mockup Style */
+/* Incoming Call Notification */
 .incoming-call-notification {
     position: fixed;
     top: 20px;
     right: 20px;
     width: 320px;
-    background: rgba(25, 25, 25, 0.95);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
     padding: 16px;
     display: flex;
     align-items: center;
-    gap: 15px;
+    gap: 14px;
     z-index: 10000;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-    animation: slideIn 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+    color: var(--text-main);
+    box-shadow: var(--shadow-lg);
+    animation: slideIn 0.35s cubic-bezier(0.18, 0.89, 0.32, 1.28);
 }
 
 @keyframes slideIn {
@@ -208,11 +211,12 @@
     font-weight: 600;
     font-size: 15px;
     margin-bottom: 2px;
+    color: var(--text-main);
 }
 
 .incoming-type {
     font-size: 12px;
-    opacity: 0.6;
+    color: var(--text-secondary);
 }
 
 .incoming-actions {
@@ -220,14 +224,13 @@
     gap: 8px;
 }
 
-/* Video Background Blur for UI refinement */
 .video-fallback {
     width: 100%;
     height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #1e1e2e 0%, #0f0f13 100%);
+    background: var(--bg);
 }
 
 .voice-call-ui {
@@ -237,5 +240,5 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: #0f172a;
+    background: var(--bg);
 }

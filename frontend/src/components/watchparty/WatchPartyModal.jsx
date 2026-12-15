@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useWatchPartyRoom } from '../../hooks/useWatchPartyRoom';
 import { useWatchPartySync } from '../../hooks/useWatchPartySync';
+import WatchPartyChatPanel from './WatchPartyChatPanel';
 
 const formatBytes = (bytes) => {
   if (!bytes) return '0 B';
@@ -30,6 +31,9 @@ const WatchPartyModal = ({
   isConnected,
   currentUid,
   initialRoom,
+  chatName,
+  chatMessages = [],
+  onSendChatMessage,
   onInviteChat,
   onClose,
 }) => {
@@ -71,6 +75,21 @@ const WatchPartyModal = ({
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
+  const [isPlayerMinimized, setIsPlayerMinimized] = useState(false);
+  const [chatMode, setChatMode] = useState(() => (onSendChatMessage ? 'docked' : 'minimized'));
+  const [seenMsgCount, setSeenMsgCount] = useState(chatMessages.length);
+
+  const unreadChatCount =
+    chatMode === 'minimized' ? Math.max(0, chatMessages.length - seenMsgCount) : 0;
+
+  const handleChatModeChange = (nextMode) => {
+    if (nextMode === 'minimized') {
+      setSeenMsgCount(chatMessages.length);
+    } else {
+      setSeenMsgCount(chatMessages.length);
+    }
+    setChatMode(nextMode);
+  };
 
   const room = roomState?.room;
   const participants = roomState?.participants || [];
@@ -93,7 +112,7 @@ const WatchPartyModal = ({
 
   useEffect(() => {
     if (room?.status === 'CLOSED') {
-      toast('Watch Party ended by host', { icon: '🎬' });
+      toast('Watch Party ended by host');
     }
   }, [room?.status]);
 
@@ -133,25 +152,33 @@ const WatchPartyModal = ({
         : 'Connection lost';
 
   return (
-    <div className="wp-overlay">
-      <div className="wp-shell" role="dialog" aria-label="Watch Party">
+    <div className={`wp-overlay ${isPlayerMinimized ? 'is-minimized' : ''}`}>
+      <div
+        className={`wp-shell ${isPlayerMinimized ? 'is-minimized' : ''}`}
+        role="dialog"
+        aria-label="Watch Party"
+      >
         <div className="wp-header">
           <div className="wp-header-left">
-            <h3 className="wp-title">🎬 {room.title}</h3>
-            <button
-              type="button"
-              className="wp-code-pill"
-              title="Copy room code"
-              onClick={() => {
-                navigator.clipboard?.writeText(room.roomCode);
-                toast.success(`Copied room code ${room.roomCode}`);
-              }}
-            >
-              {room.roomCode}
-            </button>
-            <span className="wp-code-pill" style={{ cursor: 'default' }}>
-              {room.status}
-            </span>
+            <h3 className="wp-title">{room.title}</h3>
+            {!isPlayerMinimized && (
+              <>
+                <button
+                  type="button"
+                  className="wp-code-pill"
+                  title="Copy room code"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(room.roomCode);
+                    toast.success(`Copied room code ${room.roomCode}`);
+                  }}
+                >
+                  {room.roomCode}
+                </button>
+                <span className="wp-code-pill" style={{ cursor: 'default' }}>
+                  {room.status}
+                </span>
+              </>
+            )}
             <span className={`wp-sync-pill ${syncStatus}`}>
               <span className="wp-sync-dot" />
               {syncLabel}
@@ -159,7 +186,21 @@ const WatchPartyModal = ({
           </div>
 
           <div className="wp-header-actions">
-            {onInviteChat && (
+            {!isPlayerMinimized && (
+              <button
+                type="button"
+                className="wp-btn wp-btn-secondary"
+                onClick={() =>
+                  handleChatModeChange(chatMode === 'minimized' ? 'docked' : 'minimized')
+                }
+              >
+                {chatMode === 'minimized' ? 'Open Chat' : 'Hide Chat'}
+                {unreadChatCount > 0 && (
+                  <span className="wp-unread-pill">{unreadChatCount}</span>
+                )}
+              </button>
+            )}
+            {!isPlayerMinimized && onInviteChat && (
               <button
                 type="button"
                 className="wp-btn wp-btn-primary"
@@ -168,15 +209,23 @@ const WatchPartyModal = ({
                 Invite Friend
               </button>
             )}
+            <button
+              type="button"
+              className="wp-btn wp-btn-secondary"
+              aria-label={isPlayerMinimized ? 'Maximize Watch Party' : 'Minimize Watch Party'}
+              onClick={() => setIsPlayerMinimized((prev) => !prev)}
+            >
+              {isPlayerMinimized ? 'Maximize' : 'Minimize'}
+            </button>
             <button type="button" className="wp-btn wp-btn-danger" onClick={handleExit}>
               Exit Room
             </button>
           </div>
         </div>
 
-        <div className="wp-body">
+        <div className={`wp-body ${chatMode === 'maximized' ? 'has-maximized-chat' : ''}`}>
           <div className="wp-stage" ref={stageRef}>
-            <div className="wp-video-wrap">
+            <div className={`wp-video-wrap ${localVideoUrl ? '' : 'is-empty'}`}>
               {localVideoUrl ? (
                 <video
                   ref={videoRef}
@@ -241,7 +290,7 @@ const WatchPartyModal = ({
                         </div>
                       )}
                       {uploadState.error && (
-                        <p style={{ color: '#f23f43', marginTop: 10 }}>{uploadState.error}</p>
+                        <p className="wp-alert-text">{uploadState.error}</p>
                       )}
                     </>
                   )}
@@ -306,7 +355,7 @@ const WatchPartyModal = ({
                         )}
                       </div>
                       {downloadState.error && (
-                        <p style={{ color: '#f23f43', marginTop: 10 }}>{downloadState.error}</p>
+                        <p className="wp-alert-text">{downloadState.error}</p>
                       )}
                     </>
                   )}
@@ -335,7 +384,7 @@ const WatchPartyModal = ({
                       disabled={!canControlPlayback}
                       onClick={hostPause}
                     >
-                      ⏸ Pause
+                      Pause
                     </button>
                   ) : (
                     <button
@@ -344,10 +393,10 @@ const WatchPartyModal = ({
                       disabled={!canControlPlayback}
                       onClick={hostPlay}
                     >
-                      ▶ Play
+                      Play
                     </button>
                   )}
-                  <span style={{ fontSize: 12, color: '#b5bac1' }}>
+                  <span className="wp-mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                     {formatDuration(currentTime)} / {formatDuration(duration || movie?.duration)}
                   </span>
                 </div>
@@ -356,9 +405,10 @@ const WatchPartyModal = ({
                   <button
                     type="button"
                     className="wp-btn wp-btn-secondary"
+                    aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
                     onClick={() => setIsMuted((m) => !m)}
                   >
-                    {isMuted ? '🔇' : '🔊'}
+                    {isMuted ? 'Muted' : 'Sound'}
                   </button>
                   <input
                     type="range"
@@ -379,9 +429,9 @@ const WatchPartyModal = ({
                       disabled={!canControlPlayback}
                       onChange={(e) => hostSetRate(Number(e.target.value))}
                       style={{
-                        background: '#2b2d31',
-                        color: '#fff',
-                        border: '1px solid #383a40',
+                        background: 'var(--elevated)',
+                        color: 'var(--text-main)',
+                        border: '1px solid var(--border)',
                         borderRadius: 6,
                         padding: '4px 8px',
                       }}
@@ -395,7 +445,7 @@ const WatchPartyModal = ({
                     </select>
                   )}
                   <button type="button" className="wp-btn wp-btn-secondary" onClick={handleFullscreen}>
-                    ⛶ Fullscreen
+                    Fullscreen
                   </button>
                 </div>
               </div>
@@ -403,12 +453,22 @@ const WatchPartyModal = ({
           </div>
 
           <aside className="wp-sidebar">
+            <WatchPartyChatPanel
+              chatName={chatName}
+              messages={chatMessages}
+              currentUid={currentUid}
+              chatMode={chatMode}
+              unreadCount={unreadChatCount}
+              onChangeMode={handleChatModeChange}
+              onSendMessage={onSendChatMessage}
+            />
+
             <div className="wp-card">
               <h4>Ready Together</h4>
-              <p style={{ fontSize: 12, color: '#b5bac1', margin: '0 0 10px 0' }}>
+              <p className="wp-hint-text" style={{ margin: '0 0 10px 0' }}>
                 {allReady
-                  ? 'Everyone is verified & ready! Host controls playback.'
-                  : 'Playback unlocks after every participant downloads, verifies SHA-256, and clicks Ready.'}
+                  ? 'Both people are verified and ready. Host controls playback.'
+                  : 'Playback starts once every participant downloads, verifies SHA-256, and clicks Ready.'}
               </p>
               <button
                 type="button"
@@ -417,14 +477,14 @@ const WatchPartyModal = ({
                 disabled={!localVerified}
                 onClick={toggleReady}
               >
-                {me?.ready ? '✓ Ready (Click to Unready)' : 'Ready Together'}
+                {me?.ready ? 'Ready (Click to Unready)' : 'Ready Together'}
               </button>
             </div>
 
             {movie && (
               <div className="wp-card">
                 <h4>Movie Details</h4>
-                <div style={{ fontSize: 12, color: '#dbdee1', lineHeight: 1.6 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-main)', lineHeight: 1.6 }}>
                   <div>
                     <strong>File:</strong> {movie.originalFileName}
                   </div>
@@ -447,7 +507,7 @@ const WatchPartyModal = ({
                       <strong>Duration:</strong> {formatDuration(movie.duration)}
                     </div>
                   )}
-                  <div style={{ wordBreak: 'break-all', color: '#949ba4', marginTop: 4 }}>
+                  <div className="wp-mono" style={{ wordBreak: 'break-all', color: 'var(--text-secondary)', marginTop: 4 }}>
                     <strong>SHA-256:</strong> {movie.sha256?.slice(0, 16)}...
                   </div>
                 </div>
@@ -470,7 +530,7 @@ const WatchPartyModal = ({
                       <span>{p.name}</span>
                       {p.isHost && <span className="wp-badge wp-badge-host">Host</span>}
                     </div>
-                    <div style={{ fontSize: 11, color: '#949ba4', marginTop: 2 }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
                       {p.verified
                         ? 'SHA-256 Verified'
                         : p.downloadStatus === 'downloading'

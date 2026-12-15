@@ -49,7 +49,7 @@ const AddMemberModal = ({ group, onClose, onSuccess }) => {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="auth-card" style={{ maxWidth: '400px' }} onClick={e => e.stopPropagation()}>
+      <div className="modal-content" style={{ maxWidth: '420px' }} onClick={e => e.stopPropagation()}>
         <h2>Add Member to Group</h2>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
           Enter the Chat ID of the person you'd like to add to <strong>{group.name}</strong>.
@@ -66,14 +66,14 @@ const AddMemberModal = ({ group, onClose, onSuccess }) => {
               required
             />
           </div>
-          {searchError && <div style={{ color: '#ff6b6b', fontSize: '13px', marginBottom: '15px' }}>{searchError}</div>}
-          {searchSuccess && <div style={{ color: '#4caf50', fontSize: '13px', marginBottom: '15px' }}>{searchSuccess}</div>}
+          {searchError && <div style={{ color: 'var(--status-err)', fontSize: '13px', marginBottom: '15px' }}>{searchError}</div>}
+          {searchSuccess && <div style={{ color: 'var(--status-ok)', fontSize: '13px', marginBottom: '15px' }}>{searchSuccess}</div>}
 
           <div style={{ display: 'flex', gap: '12px', marginTop: '10px' }}>
-            <button 
-              type="button" 
-              className="btn-secondary" 
-              style={{ flex: 1, background: 'rgba(255,255,255,0.05)', color: 'white', border: 'none', padding: '12px', borderRadius: '4px', cursor: 'pointer' }}
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ flex: 1 }}
               onClick={onClose}
             >
               Cancel

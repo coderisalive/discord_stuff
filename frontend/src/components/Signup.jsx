@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
+import ThemeToggle from './ThemeToggle';
 
 const Signup = () => {
   const [email, setEmail] = useState('');
@@ -33,71 +34,122 @@ const Signup = () => {
   };
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <h2>Create Account</h2>
-        <p>Join our secure chat community</p>
-        
-        {error && <div className="alert alert-error">{error}</div>}
-        
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label>Full Name</label>
-            <input 
-              type="text" 
-              placeholder="John Doe"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
+    <div className="auth-split-shell">
+      <aside className="auth-aside">
+        <div className="auth-brand-row">
+          <div className="auth-brand-id">
+            <img src="/logo.png" alt="BIT-CHATHUB" width="32" height="32" />
+            <span>BIT-CHATHUB</span>
           </div>
-          <div className="form-group">
-            <label>Email Address</label>
-            <input 
-              type="email" 
-              placeholder="name@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <div className="form-group">
-            <label>Password</label>
-            <input 
-              type="password" 
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="form-group" style={{ border: '1px solid rgba(138, 43, 226, 0.3)', padding: '15px', borderRadius: '8px', background: 'rgba(138, 43, 226, 0.05)', marginTop: '20px' }}>
-            <label style={{ color: '#a78bfa', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 6h2v2h-2V7zm0 4h2v6h-2v-6z"/></svg>
-              Security Recovery Passphrase
-            </label>
-            <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.6)', margin: '5px 0 10px 0' }}>
-              This password will be used to recover your encrypted chats if you log in from a new device. **Do not lose it.**
-            </p>
-            <input 
-              type="password" 
-              placeholder="Min 8 characters"
-              value={recoveryPassphrase}
-              onChange={(e) => setRecoveryPassphrase(e.target.value)}
-              required
-            />
-          </div>
-
-          <button type="submit" className="btn btn-primary" style={{ marginTop: '20px' }} disabled={loading}>
-            {loading ? 'Creating account...' : 'Sign up'}
-          </button>
-        </form>
-        
-        <div className="auth-footer">
-          Already have an account? <Link to="/login">Login</Link>
         </div>
-      </div>
+
+        <div className="auth-editorial">
+          <div className="auth-kicker">New Workspace</div>
+          <h1>Keys stay on your device. Only you hold the recovery phrase.</h1>
+          <p>
+            When you register, your browser creates a P-256 identity keypair locally. Your recovery
+            passphrase wraps a backup copy so you can restore older conversations on a new laptop.
+          </p>
+
+          <div className="auth-preview-panel">
+            <div className="auth-preview-header">
+              <span>Identity setup</span>
+              <span className="mono-text">PBKDF2-SHA256</span>
+            </div>
+            <div className="auth-preview-messages">
+              <div className="auth-preview-bubble in">
+                Choose a short display name and an email. You get a shareable Chat ID automatically.
+              </div>
+              <div className="auth-preview-bubble out">
+                No plaintext private keys ever leave this browser.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="auth-trust-notes">
+          <span>Ephemeral 48h media auto-cleanup</span>
+          <span>Live peer screen sharing</span>
+        </div>
+      </aside>
+
+      <main className="auth-main">
+        <div className="auth-main-topbar">
+          <ThemeToggle />
+        </div>
+
+        <div className="auth-card">
+          <h2>Create account</h2>
+          <p>Set up your profile and encryption recovery key.</p>
+
+          {error && <div className="alert alert-error">{error}</div>}
+
+          <form onSubmit={handleSubmit}>
+            <div className="form-group">
+              <label htmlFor="signup-name">Full Name</label>
+              <input
+                id="signup-name"
+                type="text"
+                placeholder="Alex Rivera"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="signup-email">Email Address</label>
+              <input
+                id="signup-email"
+                type="email"
+                placeholder="alex@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="signup-password">Password</label>
+              <input
+                id="signup-password"
+                type="password"
+                placeholder="At least 6 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="form-group recovery-backup-box">
+              <label htmlFor="signup-recovery" className="recovery-backup-label">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 6h2v2h-2V7zm0 4h2v6h-2v-6z" />
+                </svg>
+                Security Recovery Passphrase
+              </label>
+              <p className="recovery-backup-hint">
+                Used to restore your encrypted chat history if you sign in from a different browser.
+                Keep this phrase somewhere safe.
+              </p>
+              <input
+                id="signup-recovery"
+                type="password"
+                placeholder="Min 8 characters"
+                value={recoveryPassphrase}
+                onChange={(e) => setRecoveryPassphrase(e.target.value)}
+                required
+              />
+            </div>
+
+            <button type="submit" className="btn btn-primary" style={{ marginTop: '20px' }} disabled={loading}>
+              {loading ? 'Creating account...' : 'Sign up'}
+            </button>
+          </form>
+
+          <div className="auth-footer">
+            Already have an account? <Link to="/login">Login</Link>
+          </div>
+        </div>
+      </main>
     </div>
   );
 };

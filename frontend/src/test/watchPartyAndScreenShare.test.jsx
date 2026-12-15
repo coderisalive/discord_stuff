@@ -255,4 +255,78 @@ describe('Watch Party & Screen Sharing frontend unit and component tests', () =>
     expect(fakeTrack.stop).toHaveBeenCalled();
     expect(socket.emit).toHaveBeenCalledWith('screen:stop', { roomId: 'ss_1' });
   });
+
+  it('supports in-room Watch Party chat minimize/maximize and player minimize/maximize', async () => {
+    const socket = createMockSocket();
+    const onSendChatMessage = vi.fn(async () => {});
+    const initialRoom = {
+      room: {
+        roomId: 'wp-chat',
+        roomCode: 'WP-CHAT1',
+        hostId: 'u1',
+        title: 'Saturday Screening',
+        status: 'CREATED',
+      },
+      movie: null,
+      participants: [{ userId: 'u1', name: 'Alice', isHost: true, verified: false, ready: false }],
+      playback: { currentPosition: 0, isPlaying: false, playbackRate: 1, lastStateUpdateAt: Date.now(), sequenceNumber: 0 },
+    };
+
+    const messages = [{ id: 'm1', senderId: 'u2', senderName: 'Bob', text: 'Grabbed snacks', time: '8:00 pm' }];
+
+    const { rerender } = render(
+      <WatchPartyModal
+        socket={socket}
+        isConnected
+        currentUid="u1"
+        initialRoom={initialRoom}
+        chatName="Bob"
+        chatMessages={messages}
+        onSendChatMessage={onSendChatMessage}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByText('Grabbed snacks')).toBeInTheDocument();
+
+    const input = screen.getByLabelText('Message in Watch Party chat');
+    fireEvent.change(input, { target: { value: 'Starting in 10 seconds' } });
+    await act(async () => {
+      fireEvent.submit(input.closest('form'));
+    });
+    expect(onSendChatMessage).toHaveBeenCalledWith({ text: 'Starting in 10 seconds' });
+
+    // Minimize chat and confirm unread pill appears on new incoming message
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize chat' }));
+    expect(screen.queryByLabelText('Message in Watch Party chat')).not.toBeInTheDocument();
+
+    rerender(
+      <WatchPartyModal
+        socket={socket}
+        isConnected
+        currentUid="u1"
+        initialRoom={initialRoom}
+        chatName="Bob"
+        chatMessages={[
+          ...messages,
+          { id: 'm2', senderId: 'u2', senderName: 'Bob', text: 'Ready now', time: '8:01 pm' },
+        ]}
+        onSendChatMessage={onSendChatMessage}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText('1 unread messages')).toBeInTheDocument();
+
+    // Maximize chat
+    fireEvent.click(screen.getByRole('button', { name: 'Maximize chat' }));
+    expect(screen.getByText('Ready now')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore chat size' })).toBeInTheDocument();
+
+    // Minimize Watch Party player to floating mini-player and maximize back
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize Watch Party' }));
+    expect(screen.getByRole('dialog', { name: 'Watch Party' })).toHaveClass('is-minimized');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Maximize Watch Party' }));
+    expect(screen.getByRole('dialog', { name: 'Watch Party' })).not.toHaveClass('is-minimized');
+  });
 });

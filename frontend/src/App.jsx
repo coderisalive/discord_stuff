@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { ThemeProvider } from './context/ThemeContext';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CallingProvider } from './calling/CallingContext';
@@ -70,7 +71,18 @@ const ChatLayout = () => {
 
   return (
     <div className={`main-layout ${selectedChat ? 'has-selected-chat' : ''}`}>
-      <Toaster position="top-right" reverseOrder={false} />
+      <Toaster
+        position="top-right"
+        reverseOrder={false}
+        toastOptions={{
+          style: {
+            background: 'var(--surface)',
+            color: 'var(--text-main)',
+            border: '1px solid var(--border)',
+            boxShadow: 'var(--shadow-md)',
+          },
+        }}
+      />
       <RecoveryModal />
       <Sidebar onChatSelect={setSelectedChat} selectedChatId={selectedChat?.id} />
       {selectedChat ? (
@@ -85,36 +97,38 @@ const ChatLayout = () => {
 function App() {
   return (
     <ErrorBoundary>
-      <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <AuthProvider>
-          <div className="app-container">
-            <Suspense
-              fallback={
-                <div className="loader-container">
-                  <div className="loader" />
-                </div>
-              }
-            >
-              <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route path="/signup" element={<Signup />} />
-                <Route
-                  path="/"
-                  element={
-                    <ProtectedRoute>
-                      <CallingProvider>
-                        <ChatLayout />
-                        <CallInterface />
-                      </CallingProvider>
-                    </ProtectedRoute>
-                  }
-                />
-                <Route path="*" element={<Navigate to="/" />} />
-              </Routes>
-            </Suspense>
-          </div>
-        </AuthProvider>
-      </Router>
+      <ThemeProvider>
+        <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <AuthProvider>
+            <div className="app-container">
+              <Suspense
+                fallback={
+                  <div className="loader-container">
+                    <div className="loader" />
+                  </div>
+                }
+              >
+                <Routes>
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/signup" element={<Signup />} />
+                  <Route
+                    path="/"
+                    element={
+                      <ProtectedRoute>
+                        <CallingProvider>
+                          <ChatLayout />
+                          <CallInterface />
+                        </CallingProvider>
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route path="*" element={<Navigate to="/" />} />
+                </Routes>
+              </Suspense>
+            </div>
+          </AuthProvider>
+        </Router>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }

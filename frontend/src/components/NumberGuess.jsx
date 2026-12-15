@@ -60,7 +60,7 @@ const NumberGuess = ({ gameId, socket, onGameEnd }) => {
   return (
     <div className="number-guess-container">
       <div className="game-header">
-        <h3>🔢 Number Guess</h3>
+        <h3>Number Guess</h3>
         <div className="attempts-badge">
           {gameState.attempts} / {gameState.maxAttempts} Attempts
         </div>
@@ -118,7 +118,7 @@ const NumberGuess = ({ gameId, socket, onGameEnd }) => {
               <div key={i} className={`guess-item ${g.result}`}>
                 <span className="guess-val">{g.value}</span>
                 <span className="guess-result">
-                  {g.result === 'high' ? 'Too High ⬆️' : g.result === 'low' ? 'Too Low ⬇️' : 'CORRECT 🎉'}
+                  {g.result === 'high' ? 'Too High' : g.result === 'low' ? 'Too Low' : 'Correct'}
                 </span>
               </div>
             ))}
@@ -128,7 +128,7 @@ const NumberGuess = ({ gameId, socket, onGameEnd }) => {
 
       {isGameOver && (
         <div className={`game-over-view ${gameState.winner === user.firebaseUID ? 'winner' : 'loser'}`}>
-          <h2>{gameState.winner === 'system' ? 'Game Over!' : (gameState.winner === user.firebaseUID ? 'YOU WON! 🎉' : 'OPPONENT WON! 🏆')}</h2>
+          <h2>{gameState.winner === 'system' ? 'Game Over' : (gameState.winner === user.firebaseUID ? 'You won' : 'Opponent won')}</h2>
           <p>The secret number was: <strong>{gameState.targetNumber}</strong></p>
           <button onClick={onGameEnd} className="game-btn-secondary">Close Game</button>
         </div>
