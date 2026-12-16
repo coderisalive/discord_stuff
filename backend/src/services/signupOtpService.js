@@ -39,7 +39,7 @@ const createSignupOtpService = ({
   diotpClient,
   getAuth,
   otpSecret,
-  otpTtlMs = 5 * 60 * 1000,
+  otpTtlMs = 15 * 60 * 1000,
   otpCooldownMs = 60 * 1000,
   otpMaxAttempts = 5,
   phoneWindowMs = 15 * 60 * 1000,
@@ -189,9 +189,7 @@ const createSignupOtpService = ({
 
       const parsedPhoneExpiresAt = phoneResult.expiresAt ? Date.parse(phoneResult.expiresAt) : NaN;
       const phoneExpiresAt = phoneResult.sent
-        ? Number.isFinite(parsedPhoneExpiresAt)
-          ? parsedPhoneExpiresAt
-          : expiresAt
+        ? Math.max(expiresAt, Number.isFinite(parsedPhoneExpiresAt) ? parsedPhoneExpiresAt : 0)
         : 0;
 
       const sessionRecord = {
@@ -544,9 +542,10 @@ const createSignupOtpService = ({
         updates.phoneRequestId = phoneResult.requestId;
         updates.phoneVerified = false;
         updates.phoneAttempts = 0;
-        updates.phoneExpiresAt = Number.isFinite(parsedPhoneExpiresAt)
-          ? parsedPhoneExpiresAt
-          : now + otpTtlMs;
+        updates.phoneExpiresAt = Math.max(
+          now + otpTtlMs,
+          Number.isFinite(parsedPhoneExpiresAt) ? parsedPhoneExpiresAt : 0,
+        );
         updates.phoneCooldownUntil = now + otpCooldownMs;
       }
 
@@ -554,6 +553,7 @@ const createSignupOtpService = ({
 
       return {
         sessionId,
+        expiresInSeconds: Math.floor(otpTtlMs / 1000),
         emailVerified: updates.emailVerified ?? Boolean(session.emailVerified),
         phoneVerified: updates.phoneVerified ?? Boolean(session.phoneVerified),
         emailStatus: wantsEmail

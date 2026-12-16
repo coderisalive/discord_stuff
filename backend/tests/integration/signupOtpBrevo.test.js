@@ -299,6 +299,7 @@ const createSignupOtpHarness = ({
   const diotpClient = createDiotpClient({
     apiKey: 'test-diotp-key',
     baseUrl: 'https://api-diotp.diorbit.com/v1',
+    retryDelayMs: 0,
     httpClient: mockHttp,
   });
 
@@ -321,7 +322,7 @@ const createSignupOtpHarness = ({
     diotpClient,
     getAuth: () => mockAuth,
     otpSecret: 'test-otp-hmac-secret',
-    otpTtlMs: 5 * 60 * 1000,
+    otpTtlMs: 15 * 60 * 1000,
     otpCooldownMs: 60 * 1000,
     otpMaxAttempts: 5,
     phoneWindowMs: 15 * 60 * 1000,
@@ -532,14 +533,15 @@ describe('Brevo Email + DiOTP SMS OTP Verification for Signup', () => {
       .post('/api/v1/auth/signup/resend-phone-otp')
       .send({ sessionId });
     expect(resendPhone.status).toBe(200);
+    expect(resendPhone.body.data.expiresInSeconds).toBe(900);
 
     const sendCalls = env.diotpCalls.filter((c) => c.type === 'send');
     expect(sendCalls).toHaveLength(2);
     expect(sendCalls[1].requestId).not.toBe(firstSend.requestId);
     expect(env.pendingSignups.get(sessionId).phoneRequestId).toBe(sendCalls[1].requestId);
 
-    // Advance past 5m expiry -> expired OTPs rejected
-    env.advanceTimeMs(6 * 60 * 1000);
+    // Advance past 15m expiry -> expired OTPs rejected
+    env.advanceTimeMs(16 * 60 * 1000);
     const expiredEmail = await request(env.app)
       .post('/api/v1/auth/signup/verify-email')
       .send({ sessionId, otp: env.sentEmails[1].otp });
@@ -604,6 +606,39 @@ describe('Brevo Email + DiOTP SMS OTP Verification for Signup', () => {
       .send(validSignupPayload);
     expect(trialRes.status).toBe(207);
     expect(trialRes.body.data.smsStatus.error).toMatch(/test mode/i);
+
+    // Transient 502 on first DiOTP send automatically retries once with identical Idempotency-Key
+    let attemptCount = 0;
+    const idempotencyKeys = [];
+    const retryEnv = createSignupOtpHarness({
+      diotpOverrides: {
+        sendHandler: async (url, body, config) => {
+          attemptCount += 1;
+          idempotencyKeys.push(config.headers['Idempotency-Key']);
+          if (attemptCount === 1) {
+            const err = new Error('Bad Gateway');
+            err.response = { status: 502, data: { error: { code: 'upstream_error', message: 'Temporary outage' } } };
+            throw err;
+          }
+          return {
+            status: 200,
+            data: {
+              request_id: 'diotp-retry-ok',
+              channel: 'sms',
+              expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+            },
+          };
+        },
+      },
+    });
+    const retryRes = await request(retryEnv.app)
+      .post('/api/v1/auth/signup/send-otp')
+      .send(validSignupPayload);
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.body.data.smsStatus.sent).toBe(true);
+    expect(attemptCount).toBe(2);
+    expect(idempotencyKeys[0]).toBeTruthy();
+    expect(idempotencyKeys[0]).toBe(idempotencyKeys[1]);
 
     const bothFailEnv = createSignupOtpHarness({
       brevoOverrides: {

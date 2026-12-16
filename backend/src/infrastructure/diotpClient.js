@@ -138,7 +138,9 @@ const createDiotpClient = ({
   apiKey,
   baseUrl = DEFAULT_DIOTP_BASE_URL,
   httpClient = axios,
-  timeoutMs = 10000,
+  timeoutMs = 15000,
+  maxSendRetries = 1,
+  retryDelayMs = 350,
   logger,
 } = {}) => {
   const { sendUrl, verifyUrl } = buildDiotpEndpoints(baseUrl);
@@ -151,12 +153,19 @@ const createDiotpClient = ({
     ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
   });
 
+  const isTransientSendFailure = (err) => {
+    const status = err?.response?.status;
+    if (!err?.response) return true;
+    return status >= 500 || status === 408;
+  };
+
   return {
     isConfigured,
 
     /**
      * Generates and sends a 6-digit OTP via DiOTP (`POST /v1/otp/send`).
-     * Returns `{ sent: true, requestId, expiresAt, channel }` on success.
+     * Retries transient network/5xx failures using the same `Idempotency-Key` so
+     * duplicate SMS codes are never triggered.
      */
     sendOtp: async ({
       mobile10,
@@ -174,54 +183,71 @@ const createDiotpClient = ({
         };
       }
 
-      try {
-        const res = await httpClient.post(
-          sendUrl,
-          {
-            to: String(mobile10 || '').trim(),
-            country_code: Number(countryCode) || 91,
-            channel,
-            purpose,
-          },
-          {
-            headers: authHeaders(idempotencyKey),
-            timeout: timeoutMs,
-          },
-        );
-        const data = res?.data;
-        if (res?.status >= 400 || data?.error || data?.success === false) {
-          const classified = classifyDiotpError({ status: res?.status }, data, 'send');
-          logger?.warn('DiOTP OTP send rejected', {
-            code: classified.code,
-            diotpCode: classified.diotpCode,
-            status: classified.status,
+      const payload = {
+        to: String(mobile10 || '').trim(),
+        country_code: Number(countryCode) || 91,
+        channel,
+        purpose,
+      };
+      const reqConfig = {
+        headers: authHeaders(idempotencyKey),
+        timeout: timeoutMs,
+      };
+
+      let lastErr = null;
+      for (let attempt = 0; attempt <= maxSendRetries; attempt += 1) {
+        try {
+          const res = await httpClient.post(sendUrl, payload, reqConfig);
+          const data = res?.data;
+          if (res?.status >= 400 || data?.error || data?.success === false) {
+            const classified = classifyDiotpError({ status: res?.status }, data, 'send');
+            logger?.warn('DiOTP OTP send rejected', {
+              code: classified.code,
+              diotpCode: classified.diotpCode,
+              status: classified.status,
+              attempt: attempt + 1,
+            });
+            return { sent: false, ...classified };
+          }
+          if (!data?.request_id) {
+            logger?.warn('DiOTP OTP send returned malformed response without request_id');
+            return {
+              sent: false,
+              code: 'DIOTP_UPSTREAM_ERROR',
+              status: 503,
+              message: 'DiOTP returned an unexpected response while sending OTP.',
+            };
+          }
+          logger?.info('DiOTP OTP send accepted', {
+            channel: data.channel || channel,
+            expiresAt: data.expires_at || null,
+            attempt: attempt + 1,
           });
-          return { sent: false, ...classified };
-        }
-        if (!data?.request_id) {
-          logger?.warn('DiOTP OTP send returned malformed response without request_id');
           return {
-            sent: false,
-            code: 'DIOTP_UPSTREAM_ERROR',
-            status: 503,
-            message: 'DiOTP returned an unexpected response while sending OTP.',
+            sent: true,
+            requestId: String(data.request_id),
+            channel: data.channel || channel,
+            expiresAt: data.expires_at || null,
           };
+        } catch (err) {
+          lastErr = err;
+          if (attempt < maxSendRetries && isTransientSendFailure(err)) {
+            if (retryDelayMs > 0) {
+              await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+            }
+            continue;
+          }
+          break;
         }
-        return {
-          sent: true,
-          requestId: String(data.request_id),
-          channel: data.channel || channel,
-          expiresAt: data.expires_at || null,
-        };
-      } catch (err) {
-        const classified = classifyDiotpError(err, err?.response?.data, 'send');
-        logger?.warn('DiOTP OTP send failed', {
-          code: classified.code,
-          diotpCode: classified.diotpCode,
-          status: classified.status,
-        });
-        return { sent: false, ...classified };
       }
+
+      const classified = classifyDiotpError(lastErr, lastErr?.response?.data, 'send');
+      logger?.warn('DiOTP OTP send failed', {
+        code: classified.code,
+        diotpCode: classified.diotpCode,
+        status: classified.status,
+      });
+      return { sent: false, ...classified };
     },
 
     /**

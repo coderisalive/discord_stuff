@@ -118,7 +118,7 @@ const Signup = () => {
       setMobileOtp('');
       setEmailCooldown(res.emailStatus?.cooldownRemainingSeconds ?? 0);
       setSmsCooldown(res.smsStatus?.cooldownRemainingSeconds ?? 0);
-      setExpiresInSec(res.expiresInSeconds ?? 300);
+      setExpiresInSec(res.expiresInSeconds ?? 900);
 
       if (res.emailStatus && !res.emailStatus.sent) {
         setEmailError(res.emailStatus.error || 'Failed to send email OTP.');
@@ -186,7 +186,7 @@ const Signup = () => {
           setMobileError(res.smsStatus.error || 'Could not resend SMS code.');
         }
       }
-      setExpiresInSec(300);
+      setExpiresInSec(res.expiresInSeconds ?? 900);
     } catch (err) {
       const msg = err?.message || 'Could not resend verification code.';
       if (channel === 'email') setEmailError(msg);

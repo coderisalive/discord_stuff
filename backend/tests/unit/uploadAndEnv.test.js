@@ -82,6 +82,7 @@ describe('uploadService, cleanupJob, env, and logger', () => {
   it('parses env and redacts sensitive fields in logs', () => {
     const parsed = parseEnv({ PORT: '6000', NODE_ENV: 'test', CORS_ORIGINS: 'https://a.com, https://b.com' });
     expect(parsed.PORT).toBe(6000);
+    expect(parsed.OTP_TTL_MS).toBe(15 * 60 * 1000);
     expect(parsed.DIOTP_BASE_URL).toBe('https://api-diotp.diorbit.com/v1');
     expect(parsed.corsAllowedOrigins).toEqual(['https://a.com', 'https://b.com']);
     expect(() => parseEnv({ PORT: '99999' })).toThrow();

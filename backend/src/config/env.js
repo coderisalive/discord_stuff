@@ -54,7 +54,7 @@ const envSchema = z.object({
     emptyToUndefined,
     z.string().url().default('https://api-diotp.diorbit.com/v1'),
   ),
-  OTP_TTL_MS: z.coerce.number().int().positive().default(5 * 60 * 1000),
+  OTP_TTL_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   OTP_COOLDOWN_MS: z.coerce.number().int().positive().default(60 * 1000),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
