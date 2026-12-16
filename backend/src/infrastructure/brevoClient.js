@@ -56,8 +56,8 @@ const classifyBrevoError = (err, channel) => {
 const createBrevoClient = ({
   apiKey,
   senderEmail,
-  senderName = 'FreindsFlow',
-  smsSender = 'FreindsFlow',
+  senderName = 'FriendsFlow',
+  smsSender = 'FriendsFlow',
   httpClient = axios,
   logger,
 } = {}) => {
@@ -86,11 +86,11 @@ const createBrevoClient = ({
               email: senderEmail,
             },
             to: [{ email: toEmail, name: toName || toEmail }],
-            subject: 'Your FreindsFlow verification code',
-            textContent: `Your FreindsFlow email verification code is ${otp}. It expires in ${expiresMinutes} minutes.`,
+            subject: 'Your FriendsFlow verification code',
+            textContent: `Your FriendsFlow email verification code is ${otp}. It expires in ${expiresMinutes} minutes.`,
             htmlContent: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:20px;color:#181a1f;">
               <h2 style="margin-bottom:8px;">Verify your email</h2>
-              <p>Use the code below to verify your email address for FreindsFlow:</p>
+              <p>Use the code below to verify your email address for FriendsFlow:</p>
               <div style="font-size:28px;font-weight:700;letter-spacing:6px;padding:14px 18px;background:#f7f6f2;border:1px solid #e2dfd7;border-radius:8px;display:inline-block;margin:12px 0;">${otp}</div>
               <p style="font-size:13px;color:#5c616b;">This code expires in ${expiresMinutes} minutes. Never share it with anyone.</p>
             </div>`,
@@ -130,7 +130,7 @@ const createBrevoClient = ({
           {
             sender: smsSender,
             recipient: recipientPhone,
-            content: `Your FreindsFlow verification code is ${otp}. Expires in ${expiresMinutes} minutes.`,
+            content: `Your FriendsFlow verification code is ${otp}. Expires in ${expiresMinutes} minutes.`,
             type: 'transactional',
           },
           {

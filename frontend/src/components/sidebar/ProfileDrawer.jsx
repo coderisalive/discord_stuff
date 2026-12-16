@@ -154,7 +154,7 @@ const ProfileDrawer = ({
               </>
             )}
           </div>
-          <p className="info-desc">This name will be visible to your FreindsFlow contacts.</p>
+          <p className="info-desc">This name will be visible to your FriendsFlow contacts.</p>
         </div>
 
         <ChatIdSettingsSection

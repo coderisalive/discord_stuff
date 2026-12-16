@@ -219,8 +219,8 @@ const Signup = () => {
       <aside className="auth-aside">
         <div className="auth-brand-row">
           <div className="auth-brand-id">
-            <img src="/logo.png" alt="FreindsFlow" width="32" height="32" />
-            <span>FreindsFlow</span>
+            <img src="/logo.png" alt="FriendsFlow" width="32" height="32" />
+            <span>FriendsFlow</span>
           </div>
         </div>
 

@@ -13,14 +13,14 @@ const HomePlaceholder = () => {
           <img
             className="brand-logo"
             src="/logo.png"
-            alt="FreindsFlow"
+            alt="FriendsFlow"
             width="52"
             height="52"
           />
           <span className="home-eyebrow">Workspace</span>
         </div>
 
-        <h1>FreindsFlow</h1>
+        <h1>FriendsFlow</h1>
         <p>
           Pick a conversation from the left rail, start a voice or video call, or open a Watch
           Party room with friends. Messages encrypt on your device before they are sent.

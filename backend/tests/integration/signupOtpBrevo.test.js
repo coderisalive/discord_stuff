@@ -290,9 +290,9 @@ const createSignupOtpHarness = ({
 
   const brevoClient = createBrevoClient({
     apiKey: 'test-brevo-key',
-    senderEmail: 'noreply@freindsflow.app',
-    senderName: 'FreindsFlow',
-    smsSender: 'FreindsFlow',
+    senderEmail: 'noreply@friendsflow.app',
+    senderName: 'FriendsFlow',
+    smsSender: 'FriendsFlow',
     httpClient: mockHttp,
   });
 

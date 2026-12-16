@@ -1,6 +1,6 @@
-# Deployment & Hosting Guide — FreindsFlow
+# Deployment & Hosting Guide — FriendsFlow
 
-Complete step-by-step guide to build, verify, and deploy **FreindsFlow** (`BIT-CHATHUB`) to production using **Vercel** (frontend), **Render / Railway** (backend with Docker), or **Docker Compose** (VPS self-hosting).
+Complete step-by-step guide to build, verify, and deploy **FriendsFlow** (`BIT-CHATHUB`) to production using **Vercel** (frontend), **Render / Railway** (backend with Docker), or **Docker Compose** (VPS self-hosting).
 
 > **Security rule:** Never commit `backend/.env`, `frontend/.env`, or `backend/firebase-service-account.json` to Git. Always configure secrets directly in your hosting provider's environment variable dashboard.
 
@@ -66,7 +66,7 @@ Run these checks locally from the repository root before deploying:
 2. Commit and push to your repository:
    ```bash
    git add .
-   git commit -m "Prepare FreindsFlow for production deployment"
+   git commit -m "Prepare FriendsFlow for production deployment"
    git push -u origin main
    ```
 
@@ -91,7 +91,7 @@ npx firebase-tools deploy --project <your-firebase-project-id> --only firestore:
 
 ## Step 3: Deploy the Backend (Render or Railway)
 
-Because **FreindsFlow** relies on persistent Socket.IO WebSockets, HTTP `Range` video streaming, and `ffprobe`, deploy the backend as a **long-running Docker Web Service** (do not deploy the Express backend as serverless functions).
+Because **FriendsFlow** relies on persistent Socket.IO WebSockets, HTTP `Range` video streaming, and `ffprobe`, deploy the backend as a **long-running Docker Web Service** (do not deploy the Express backend as serverless functions).
 
 The included [backend/Dockerfile](backend/Dockerfile) installs `ffmpeg` (`ffprobe` support for Watch Party), installs production dependencies via `npm ci --omit=dev`, exposes port `5001`, and runs `node index.js` with graceful `SIGTERM`/`SIGINT` shutdown.
 
@@ -123,8 +123,8 @@ Copy values from your local `backend/.env` and `backend/firebase-service-account
 | `IMAGEKIT_URL_ENDPOINT` | Yes | ImageKit URL endpoint (e.g. `https://ik.imagekit.io/<your-id>`) |
 | `BREVO_API_KEY` | Yes | Brevo v3 API key (for signup email OTPs) |
 | `BREVO_SENDER_EMAIL` | Yes | Verified sender email in Brevo |
-| `BREVO_SENDER_NAME` | No | `FreindsFlow` (or your verified sender name) |
-| `BREVO_SMS_SENDER` | No | `FreindsFlow` |
+| `BREVO_SENDER_NAME` | No | `FriendsFlow` (or your verified sender name) |
+| `BREVO_SMS_SENDER` | No | `FriendsFlow` |
 | `DIOTP_API_KEY` | Yes | DiOTP Bearer API key (for mobile SMS OTPs) |
 | `DIOTP_BASE_URL` | Yes | `https://api-diotp.diorbit.com/v1` |
 | `MOVIE_STORAGE_DIR` | Recommended | Persistent disk mount path, e.g. `/var/data/movies` |

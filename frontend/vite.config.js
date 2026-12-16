@@ -12,8 +12,8 @@ export default defineConfig({
         id: '/',
         start_url: '/',
         scope: '/',
-        name: 'FreindsFlow',
-        short_name: 'FreindsFlow',
+        name: 'FriendsFlow',
+        short_name: 'FriendsFlow',
         description:
           'End-to-end encrypted messaging, synced movie watch parties, and live screen sharing.',
         theme_color: '#1F6F5B',

@@ -329,7 +329,7 @@ const createApp = (overrides = {}) => {
   app.get('/', (req, res) => {
     res.status(200).json({
       success: true,
-      data: { service: 'FreindsFlow API', version: 'v1', status: 'live' },
+      data: { service: 'FriendsFlow API', version: 'v1', status: 'live' },
     });
   });
 

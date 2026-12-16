@@ -8,6 +8,9 @@ dotenv.config();
 const DEFAULT_CORS_PATTERNS = [
   '^http://localhost:\\d+$',
   '^http://127\\.0\\.0\\.1:\\d+$',
+  '^https://friendsflow\\.vercel\\.app$',
+  '^https://friendsflow-.*\\.vercel\\.app$',
+  '^https://friendsflow\\.onrender\\.com$',
   '^https://freindsflow\\.vercel\\.app$',
   '^https://freindsflow-.*\\.vercel\\.app$',
   '^https://freindsflow\\.onrender\\.com$',
@@ -47,8 +50,8 @@ const envSchema = z.object({
   FFPROBE_PATH: z.preprocess(emptyToUndefined, z.string().optional()),
   BREVO_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   BREVO_SENDER_EMAIL: z.preprocess(emptyToUndefined, z.string().email().optional()),
-  BREVO_SENDER_NAME: z.preprocess(emptyToUndefined, z.string().default('FreindsFlow')),
-  BREVO_SMS_SENDER: z.preprocess(emptyToUndefined, z.string().max(15).default('FreindsFlow')),
+  BREVO_SENDER_NAME: z.preprocess(emptyToUndefined, z.string().default('FriendsFlow')),
+  BREVO_SMS_SENDER: z.preprocess(emptyToUndefined, z.string().max(15).default('FriendsFlow')),
   DIOTP_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   DIOTP_BASE_URL: z.preprocess(
     emptyToUndefined,

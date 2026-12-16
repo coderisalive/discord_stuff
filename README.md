@@ -1,6 +1,6 @@
-# FreindsFlow
+# FriendsFlow
 
-FreindsFlow (formerly BIT-CHATHUB) is a real-time, end-to-end encrypted (E2EE) messaging, watch party, live screen sharing, and voice/video calling platform built as a clean **Modular Monolith** (`backend/`) paired with a layered **React + Vite** SPA (`frontend/`), backed by Firebase Authentication, Cloud Firestore, and ImageKit.
+FriendsFlow (formerly BIT-CHATHUB) is a real-time, end-to-end encrypted (E2EE) messaging, watch party, live screen sharing, and voice/video calling platform built as a clean **Modular Monolith** (`backend/`) paired with a layered **React + Vite** SPA (`frontend/`), backed by Firebase Authentication, Cloud Firestore, and ImageKit.
 
 ## Architecture Overview
 
@@ -25,7 +25,7 @@ Populate `FIREBASE_SERVICE_ACCOUNT` (single-line JSON), `FIREBASE_API_KEY`, Imag
 
 ### 2. Mobile OTP Setup (DiOTP by Diorbit)
 
-FreindsFlow uses **Brevo** for Email OTP verification and **DiOTP** (`https://diotp.diorbit.com/`) exclusively for Indian mobile SMS OTP delivery during signup.
+FriendsFlow uses **Brevo** for Email OTP verification and **DiOTP** (`https://diotp.diorbit.com/`) exclusively for Indian mobile SMS OTP delivery during signup.
 
 #### Obtain DiOTP Credentials
 1. Create or sign in to your account at https://diotp.diorbit.com/.

@@ -41,7 +41,7 @@ const startServer = () => {
   });
 
   server.listen(env.PORT, () => {
-    logger.info('FreindsFlow server started', { port: env.PORT, env: env.NODE_ENV });
+    logger.info('FriendsFlow server started', { port: env.PORT, env: env.NODE_ENV });
   });
 
   const shutdown = (signal) => {
