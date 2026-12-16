@@ -86,7 +86,8 @@ const createApp = (overrides = {}) => {
   };
   const mediaStorage = overrides.mediaStorage || createImagekitStorage();
   const movieStorage =
-    overrides.movieStorage || createLocalMovieStorage({ rootDir: config.MOVIE_STORAGE_DIR });
+    overrides.movieStorage ||
+    createLocalMovieStorage({ rootDir: config.MOVIE_STORAGE_DIR, logger });
   const mediaProbe =
     overrides.mediaProbe ||
     createMediaProbe({ ffprobePath: config.FFPROBE_PATH || 'ffprobe', logger });

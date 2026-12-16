@@ -12,6 +12,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package*.json ./
 COPY index.js ./
 COPY src ./src
+RUN mkdir -p /app/storage/movies && chown -R node:node /app/storage
 
 EXPOSE 5001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

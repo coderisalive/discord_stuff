@@ -40,6 +40,7 @@ const WatchPartyModal = ({
   const videoRef = useRef(null);
   const stageRef = useRef(null);
   const fileInputRef = useRef(null);
+  const guestLocalFileRef = useRef(null);
 
   const {
     roomState,
@@ -57,6 +58,8 @@ const WatchPartyModal = ({
     cancelUpload,
     startOrResumeDownload,
     pauseDownload,
+    saveMovieToDevice,
+    verifyLocalDeviceFile,
     toggleReady,
     leaveOrCloseRoom,
   } = useWatchPartyRoom({ socket, isConnected, currentUid, initialRoom });
@@ -335,25 +338,49 @@ const WatchPartyModal = ({
                           </p>
                         </div>
                       )}
-                      <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 12 }}>
+                      <input
+                        ref={guestLocalFileRef}
+                        type="file"
+                        hidden
+                        accept=".mp4,.m4v,.webm,.mkv,.mov,video/mp4,video/webm,video/x-matroska,video/quicktime"
+                        onChange={(e) => {
+                          const selected = e.target.files?.[0];
+                          e.target.value = '';
+                          if (selected) verifyLocalDeviceFile(selected);
+                        }}
+                      />
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 12 }}>
                         {downloadState.status === 'downloading' ? (
                           <button type="button" className="wp-btn wp-btn-secondary" onClick={pauseDownload}>
                             Pause Download
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            className="wp-btn wp-btn-primary"
-                            onClick={startOrResumeDownload}
-                          >
-                            {downloadState.status === 'paused'
-                              ? 'Resume Download'
-                              : downloadState.status === 'error'
-                                ? 'Retry Download'
-                                : 'Download & Verify Movie'}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="wp-btn wp-btn-primary"
+                              onClick={startOrResumeDownload}
+                            >
+                              {downloadState.status === 'paused'
+                                ? 'Resume Download'
+                                : downloadState.status === 'error'
+                                  ? 'Retry Download'
+                                  : 'Download & Verify Movie'}
+                            </button>
+                            <button
+                              type="button"
+                              className="wp-btn wp-btn-secondary"
+                              onClick={() => guestLocalFileRef.current?.click()}
+                            >
+                              Open Local File
+                            </button>
+                          </>
                         )}
                       </div>
+                      <p className="wp-hint-text" style={{ marginTop: 8 }}>
+                        Downloads save to your phone or laptop Downloads folder and cache locally for
+                        instant playback. Already have the movie? Pick it with Open Local File.
+                      </p>
                       {downloadState.error && (
                         <p className="wp-alert-text">{downloadState.error}</p>
                       )}
@@ -510,6 +537,16 @@ const WatchPartyModal = ({
                   <div className="wp-mono" style={{ wordBreak: 'break-all', color: 'var(--text-secondary)', marginTop: 4 }}>
                     <strong>SHA-256:</strong> {movie.sha256?.slice(0, 16)}...
                   </div>
+                  {localVideoUrl && !isHost && (
+                    <button
+                      type="button"
+                      className="wp-btn wp-btn-secondary"
+                      style={{ width: '100%', marginTop: 10 }}
+                      onClick={saveMovieToDevice}
+                    >
+                      Save Copy to Device
+                    </button>
+                  )}
                 </div>
               </div>
             )}

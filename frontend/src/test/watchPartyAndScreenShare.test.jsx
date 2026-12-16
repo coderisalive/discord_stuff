@@ -157,11 +157,68 @@ describe('Watch Party & Screen Sharing frontend unit and component tests', () =>
     expect(screen.getByText(/Friday Movie Night/)).toBeInTheDocument();
     expect(screen.getByText('WP-ABC123')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Download & Verify Movie/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open Local File/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Ready Together/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Play/i })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Invite Friend/i }));
     expect(onInvite).toHaveBeenCalledWith({ roomId: 'wp-1', roomCode: 'WP-ABC123' });
+  });
+
+  it('verifies a guest local device movie file by SHA-256 and unlocks Ready Together + Save Copy to Device', async () => {
+    const socket = createMockSocket();
+    const bytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50]);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const createObjUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:http://localhost/local-movie');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const initialRoom = {
+      room: {
+        roomId: 'wp-2',
+        roomCode: 'WP-DEV001',
+        hostId: 'host1',
+        title: 'Local Sync Test',
+        status: 'AVAILABLE',
+      },
+      movie: {
+        movieId: 'mov-2',
+        originalFileName: 'local-movie.mp4',
+        fileSize: bytes.byteLength,
+        sha256,
+      },
+      participants: [
+        { userId: 'host1', name: 'Alice', isHost: true, verified: true, ready: true },
+        { userId: 'guest1', name: 'Bob', isHost: false, verified: false, ready: false, downloadStatus: 'idle' },
+      ],
+      playback: { currentPosition: 0, isPlaying: false, playbackRate: 1, lastStateUpdateAt: Date.now(), sequenceNumber: 0 },
+    };
+
+    const { container } = render(
+      <WatchPartyModal
+        socket={socket}
+        isConnected
+        currentUid="guest1"
+        initialRoom={initialRoom}
+        onClose={() => {}}
+      />,
+    );
+
+    const fileInput = container.querySelector('input[type="file"]');
+    const localFile = new File([bytes], 'local-movie.mp4', { type: 'video/mp4' });
+    await act(async () => {
+      fireEvent.change(fileInput, { target: { files: [localFile] } });
+    });
+
+    expect(createObjUrlSpy).toHaveBeenCalled();
+    expect(socket.emit).toHaveBeenCalledWith('movie:ready', {
+      roomId: 'wp-2',
+      verified: true,
+      ready: false,
+    });
+    expect(screen.getByRole('button', { name: /Ready Together/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /Save Copy to Device/i })).toBeInTheDocument();
   });
 
   it('handles ScreenShareModal WebRTC permission denial and offer/stop flow', async () => {

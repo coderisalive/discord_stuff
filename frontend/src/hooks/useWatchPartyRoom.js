@@ -36,6 +36,7 @@ export const useWatchPartyRoom = ({ socket, isConnected, currentUid, initialRoom
   const uploadAbortRef = useRef(null);
   const downloadAbortRef = useRef(null);
   const selectedFileRef = useRef(null);
+  const localBlobRef = useRef(null);
   const videoUrlRef = useRef(null);
   const lastProgressSentRef = useRef(0);
 
@@ -43,18 +44,37 @@ export const useWatchPartyRoom = ({ socket, isConnected, currentUid, initialRoom
   const movie = roomState?.movie || null;
   const isHost = Boolean(roomState?.room?.hostId && roomState.room.hostId === currentUid);
 
+  const triggerDeviceDownload = useCallback((objectUrl, fileName) => {
+    if (!objectUrl || typeof document === 'undefined') return false;
+    try {
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = fileName || 'watchparty-movie.mp4';
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   const setPlayableObjectUrl = useCallback((fileOrBlob) => {
     if (videoUrlRef.current) {
       URL.revokeObjectURL(videoUrlRef.current);
       videoUrlRef.current = null;
     }
+    localBlobRef.current = fileOrBlob || null;
     if (fileOrBlob) {
       const nextUrl = URL.createObjectURL(fileOrBlob);
       videoUrlRef.current = nextUrl;
       setLocalVideoUrl(nextUrl);
-    } else {
-      setLocalVideoUrl(null);
+      return nextUrl;
     }
+    setLocalVideoUrl(null);
+    return null;
   }, []);
 
   useEffect(() => {
@@ -247,10 +267,11 @@ export const useWatchPartyRoom = ({ socket, isConnected, currentUid, initialRoom
         },
       });
 
-      setPlayableObjectUrl(blob);
+      const playableUrl = setPlayableObjectUrl(blob);
       setLocalVerified(true);
       socket?.emit('movie:ready', { roomId, verified: true, ready: false });
-      toast.success('Movie downloaded & SHA-256 verified!');
+      triggerDeviceDownload(playableUrl, movie.originalFileName);
+      toast.success('Movie downloaded, saved to device, & SHA-256 verified!');
     } catch (err) {
       if (err?.name === 'AbortError') {
         setDownloadState((prev) => ({ ...prev, status: 'paused' }));
@@ -273,11 +294,78 @@ export const useWatchPartyRoom = ({ socket, isConnected, currentUid, initialRoom
         toast.error(err?.message || 'Movie download failed');
       }
     }
-  }, [roomId, movie, socket, downloadState.progress, setPlayableObjectUrl]);
+  }, [roomId, movie, socket, downloadState.progress, setPlayableObjectUrl, triggerDeviceDownload]);
 
   const pauseDownload = useCallback(() => {
     downloadAbortRef.current?.abort();
   }, []);
+
+  const saveMovieToDevice = useCallback(async () => {
+    if (!movie) return;
+    let url = videoUrlRef.current;
+    if (!url) {
+      const cached = localBlobRef.current || (await movieLocalStore.getVerifiedBlob(movie.movieId));
+      if (!cached) {
+        toast.error('Download or open the movie file first.');
+        return;
+      }
+      url = setPlayableObjectUrl(cached);
+    }
+    const saved = triggerDeviceDownload(url, movie.originalFileName);
+    if (saved) {
+      toast.success(`Saving "${movie.originalFileName}" to your device Downloads folder`);
+    } else {
+      toast.error('Your browser blocked automatic file save.');
+    }
+  }, [movie, setPlayableObjectUrl, triggerDeviceDownload]);
+
+  const verifyLocalDeviceFile = useCallback(
+    async (file) => {
+      if (!roomId || !movie || !file) return;
+      if (file.size !== movie.fileSize) {
+        const msg = `Selected file size (${file.size} B) does not match room movie (${movie.fileSize} B).`;
+        setDownloadState((prev) => ({ ...prev, status: 'error', error: msg }));
+        toast.error(msg);
+        return;
+      }
+      setDownloadState({
+        status: 'verifying',
+        progress: 99,
+        downloadedBytes: file.size,
+        totalBytes: file.size,
+        bytesPerSecond: 0,
+        etaSeconds: 0,
+        error: null,
+      });
+      try {
+        const sha = await computeBlobSha256(file);
+        if (sha !== movie.sha256) {
+          const msg = 'Selected local file does not match the host movie (SHA-256 mismatch).';
+          setDownloadState((prev) => ({ ...prev, status: 'error', error: msg }));
+          toast.error(msg);
+          return;
+        }
+        setPlayableObjectUrl(file);
+        setLocalVerified(true);
+        setDownloadState({
+          status: 'verified',
+          progress: 100,
+          downloadedBytes: file.size,
+          totalBytes: file.size,
+          bytesPerSecond: 0,
+          etaSeconds: 0,
+          error: null,
+        });
+        socket?.emit('movie:ready', { roomId, verified: true, ready: false });
+        toast.success('Local file verified and ready to play!');
+      } catch (err) {
+        const msg = err?.message || 'Failed to verify local file';
+        setDownloadState((prev) => ({ ...prev, status: 'error', error: msg }));
+        toast.error(msg);
+      }
+    },
+    [roomId, movie, socket, setPlayableObjectUrl],
+  );
 
   const toggleReady = useCallback(() => {
     if (!socket || !roomId || !localVerified) return;
@@ -315,6 +403,8 @@ export const useWatchPartyRoom = ({ socket, isConnected, currentUid, initialRoom
     cancelUpload,
     startOrResumeDownload,
     pauseDownload,
+    saveMovieToDevice,
+    verifyLocalDeviceFile,
     toggleReady,
     leaveOrCloseRoom,
   };

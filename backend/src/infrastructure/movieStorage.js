@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const fsp = require('fs/promises');
+const os = require('os');
 const path = require('path');
 
 const resolveSafePath = (rootDir, ...segments) => {
@@ -12,14 +13,33 @@ const resolveSafePath = (rootDir, ...segments) => {
   return resolved;
 };
 
-const createLocalMovieStorage = ({ rootDir }) => {
-  const baseDir = path.resolve(rootDir);
-  const tmpDir = resolveSafePath(baseDir, 'tmp');
-  const filesDir = resolveSafePath(baseDir, 'files');
+const createLocalMovieStorage = ({ rootDir, logger }) => {
+  let baseDir = path.resolve(rootDir);
+  let tmpDir = resolveSafePath(baseDir, 'tmp');
+  let filesDir = resolveSafePath(baseDir, 'files');
 
   const ensureDirs = async () => {
-    await fsp.mkdir(tmpDir, { recursive: true });
-    await fsp.mkdir(filesDir, { recursive: true });
+    try {
+      await fsp.mkdir(tmpDir, { recursive: true });
+      await fsp.mkdir(filesDir, { recursive: true });
+    } catch (err) {
+      if (err && (err.code === 'EACCES' || err.code === 'EROFS' || err.code === 'EPERM')) {
+        const fallbackBase = path.join(os.tmpdir(), 'freindsflow-movies');
+        if (baseDir !== fallbackBase) {
+          logger?.warn('Movie storage directory not writable; falling back to temp directory', {
+            requestedDir: baseDir,
+            fallbackDir: fallbackBase,
+          });
+          baseDir = fallbackBase;
+          tmpDir = resolveSafePath(baseDir, 'tmp');
+          filesDir = resolveSafePath(baseDir, 'files');
+          await fsp.mkdir(tmpDir, { recursive: true });
+          await fsp.mkdir(filesDir, { recursive: true });
+          return;
+        }
+      }
+      throw err;
+    }
   };
 
   return {
