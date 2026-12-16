@@ -340,37 +340,66 @@ const createUserRepository = ({ getFirestore, admin }) => {
 
     searchPublicIndexesByNameToken: async (token, { limit = 15 } = {}) => {
       const db = requireDb();
-      const snap = await db
-        .collection('userSearchIndexes')
-        .where('accountVisibility', '==', 'public')
-        .where('nameTokens', 'array-contains', token)
-        .limit(limit)
-        .get();
-      return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      try {
+        const snap = await db
+          .collection('userSearchIndexes')
+          .where('accountVisibility', '==', 'public')
+          .where('nameTokens', 'array-contains', token)
+          .limit(limit)
+          .get();
+        return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      } catch (err) {
+        if (err?.code === 9 || /index/i.test(String(err?.message || ''))) {
+          // Single-field fallback if composite index is still building in Firestore
+          const fallbackSnap = await db
+            .collection('userSearchIndexes')
+            .where('nameTokens', 'array-contains', token)
+            .limit(limit)
+            .get();
+          return fallbackSnap.docs
+            .map((d) => ({ uid: d.id, ...d.data() }))
+            .filter((d) => d.accountVisibility !== 'private');
+        }
+        throw err;
+      }
     },
 
     searchPublicIndexesByEmailHash: async (emailHash) => {
       if (!emailHash) return [];
       const db = requireDb();
-      const snap = await db
-        .collection('userSearchIndexes')
-        .where('accountVisibility', '==', 'public')
-        .where('emailHash', '==', emailHash)
-        .limit(5)
-        .get();
-      return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      try {
+        const snap = await db
+          .collection('userSearchIndexes')
+          .where('accountVisibility', '==', 'public')
+          .where('emailHash', '==', emailHash)
+          .limit(5)
+          .get();
+        return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      } catch (err) {
+        if (err?.code === 9 || /index/i.test(String(err?.message || ''))) {
+          return [];
+        }
+        throw err;
+      }
     },
 
     searchPublicIndexesByPhoneHash: async (phoneHash) => {
       if (!phoneHash) return [];
       const db = requireDb();
-      const snap = await db
-        .collection('userSearchIndexes')
-        .where('accountVisibility', '==', 'public')
-        .where('phoneHash', '==', phoneHash)
-        .limit(5)
-        .get();
-      return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      try {
+        const snap = await db
+          .collection('userSearchIndexes')
+          .where('accountVisibility', '==', 'public')
+          .where('phoneHash', '==', phoneHash)
+          .limit(5)
+          .get();
+        return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      } catch (err) {
+        if (err?.code === 9 || /index/i.test(String(err?.message || ''))) {
+          return [];
+        }
+        throw err;
+      }
     },
 
     listAllUsers: async () => {

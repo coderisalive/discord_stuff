@@ -139,9 +139,9 @@ const createAuthService = ({ userRepository, chatIdService, getAuth, httpClient,
         updates.updatedAt = new Date().toISOString();
         await userRepository.update(uid, updates);
         Object.assign(existing, updates);
-        if (userRepository.upsertSearchIndex && chatIdService?.buildSearchIndex) {
-          await userRepository.upsertSearchIndex(uid, chatIdService.buildSearchIndex(existing));
-        }
+      }
+      if (userRepository.upsertSearchIndex && chatIdService?.buildSearchIndex) {
+        await userRepository.upsertSearchIndex(uid, chatIdService.buildSearchIndex(existing));
       }
 
       return { user: existing, created: false };

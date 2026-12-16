@@ -2,6 +2,7 @@ const {
   normalizeChatId,
   normalizeEmail,
   normalizePhone,
+  normalizeIndianMobile,
   normalizeFullName,
   isValidEmail,
   isValidPhone,
@@ -181,8 +182,10 @@ const createDiscoveryService = ({
       }
 
       // 3. Phone lookup (Public accounts with phoneDiscoverable === true only)
-      if (mode === 'phone' || (mode === 'auto' && isValidPhone(rawQuery))) {
-        const phoneNorm = normalizePhone(rawQuery);
+      const indianPhone = normalizeIndianMobile(rawQuery);
+      const isPhoneInput = indianPhone.valid || isValidPhone(rawQuery);
+      if (mode === 'phone' || (mode === 'auto' && isPhoneInput)) {
+        const phoneNorm = indianPhone.valid ? indianPhone.e164 : normalizePhone(rawQuery);
         if (!isValidPhone(phoneNorm)) return { results: [], nextCursor: null };
 
         const phoneHash = hashLookupIdentifier(phoneNorm, lookupSecret);
@@ -190,7 +193,9 @@ const createDiscoveryService = ({
           ? await userRepository.searchPublicIndexesByPhoneHash(phoneHash)
           : [];
         if (candidates.length === 0 && userRepository.findByPhone) {
-          const u = await userRepository.findByPhone(phoneNorm);
+          const u =
+            (await userRepository.findByPhone(phoneNorm)) ||
+            (indianPhone.valid ? await userRepository.findByPhone(indianPhone.mobile10) : null);
           if (u) candidates = [u];
         }
 
@@ -203,16 +208,21 @@ const createDiscoveryService = ({
       }
 
       // 4. Exact ChatID lookup (Allowed for both Public and Private)
+      // In 'auto' mode, if exact ChatID finds nobody, fall through to Public Name search!
       if (mode === 'chatId' || (mode === 'auto' && isValidLookupChatId(rawQuery))) {
         const chatIdNorm = normalizeChatId(rawQuery);
         const candidate =
           (userRepository.findSearchIndexByChatId &&
             (await userRepository.findSearchIndexByChatId(chatIdNorm))) ||
           (await userRepository.findByChatId(chatIdNorm));
-        if (!candidate) return { results: [], nextCursor: null };
-
-        const safe = await evaluateCandidate(requesterUid, requesterContactSet, candidate, 'chatId');
-        return { results: safe ? [safe] : [], nextCursor: null };
+        if (candidate) {
+          const safe = await evaluateCandidate(requesterUid, requesterContactSet, candidate, 'chatId');
+          if (safe || mode === 'chatId') {
+            return { results: safe ? [safe] : [], nextCursor: null };
+          }
+        } else if (mode === 'chatId') {
+          return { results: [], nextCursor: null };
+        }
       }
 
       // 5. Public-only Name search (Never returns Private accounts)

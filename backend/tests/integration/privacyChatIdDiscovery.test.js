@@ -300,7 +300,7 @@ describe('Account Privacy, ChatID One-Time Policy, Discovery & Hybrid Messaging'
       .set('Authorization', 'Bearer t-eve')
       .send({ accountVisibility: 'private', emailDiscoverable: true, phoneDiscoverable: true });
 
-    // 1. Public search by name finds Bob and excludes PII
+    // 1. Public search by name (both explicit mode=name and mode=auto) finds Bob and excludes PII
     const pubName = await request(env.app)
       .get('/api/v1/users/search?q=Bob&mode=name')
       .set('Authorization', 'Bearer t-alice');
@@ -310,6 +310,13 @@ describe('Account Privacy, ChatID One-Time Policy, Discovery & Hybrid Messaging'
     expect(pubName.body.data[0].email).toBeUndefined();
     expect(pubName.body.data[0].mobileNumber).toBeUndefined();
     expect(pubName.body.data[0].firebaseUID).toBeUndefined();
+
+    const pubAutoSingleWord = await request(env.app)
+      .get('/api/v1/users/search?q=Sharma&mode=auto')
+      .set('Authorization', 'Bearer t-alice');
+    expect(pubAutoSingleWord.status).toBe(200);
+    expect(pubAutoSingleWord.body.data).toHaveLength(1);
+    expect(pubAutoSingleWord.body.data[0].chatId).toBe(bobChatId);
 
     // 2. Public email discovery defaults OFF -> hidden, then ON -> discoverable
     const bobEmailOff = await request(env.app)
@@ -331,6 +338,19 @@ describe('Account Privacy, ChatID One-Time Policy, Discovery & Hybrid Messaging'
       .get('/api/v1/users/search?q=%2B14155552671&mode=phone')
       .set('Authorization', 'Bearer t-alice');
     expect(bobPhoneOn.body.data).toHaveLength(1);
+
+    // 10-digit Indian phone lookup works in both auto and phone modes once phoneDiscoverable is enabled
+    await request(env.app)
+      .put('/api/v1/privacy')
+      .set('Authorization', 'Bearer t-alice')
+      .send({ phoneDiscoverable: true });
+
+    const aliceIndian10Auto = await request(env.app)
+      .get('/api/v1/users/search?q=9876543210&mode=auto')
+      .set('Authorization', 'Bearer t-bob');
+    expect(aliceIndian10Auto.status).toBe(200);
+    expect(aliceIndian10Auto.body.data).toHaveLength(1);
+    expect(aliceIndian10Auto.body.data[0].chatId).toBe(env.users.get('alice').chatId);
 
     // 3. Private account must NOT appear via name-only, email, or phone
     const privName = await request(env.app)
