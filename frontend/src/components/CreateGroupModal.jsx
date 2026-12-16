@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 const CreateGroupModal = ({ onClose, onSuccess }) => {
-  const { getContacts, createGroup, searchUsers } = useAuth();
+  const { getContacts, createGroup, startDirectConversation } = useAuth();
   const [groupName, setGroupName] = useState('');
   const [contacts, setContacts] = useState([]);
   const [selectedMembers, setSelectedMembers] = useState([]);
@@ -29,31 +29,25 @@ const CreateGroupModal = ({ onClose, onSuccess }) => {
     setSearchError('');
     
     try {
-      const results = await searchUsers(emailInput.trim());
-      if (results && results.length > 0) {
-        const foundUser = results[0];
-        const uid = foundUser.firebaseUID || foundUser.uid || foundUser.id;
-        
-        if (uid) {
-          setContacts(prev => {
-            if (!prev.find(c => (c.uid || c.id) === uid)) {
-              return [foundUser, ...prev];
-            }
-            return prev;
-          });
-          
-          if (!selectedMembers.includes(uid)) {
-            setSelectedMembers(prev => [...prev, uid]);
+      const res = await startDirectConversation({ chatId: emailInput.trim() });
+      const foundUser = res?.contact;
+      const uid = foundUser?.firebaseUID || foundUser?.uid;
+      if (uid) {
+        setContacts((prev) => {
+          if (!prev.find((c) => (c.uid || c.id) === uid)) {
+            return [foundUser, ...prev];
           }
-          
-          setEmailInput('');
+          return prev;
+        });
+        if (!selectedMembers.includes(uid)) {
+          setSelectedMembers((prev) => [...prev, uid]);
         }
+        setEmailInput('');
       } else {
-        setSearchError('User not found. They might not be registered.');
+        setSearchError('User not found.');
       }
     } catch (err) {
-      console.error('Email search error:', err);
-      setSearchError('Error searching for user.');
+      setSearchError(err?.message || 'Could not resolve Chat ID.');
     } finally {
       setIsSearching(false);
     }

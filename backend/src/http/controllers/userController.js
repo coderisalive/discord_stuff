@@ -1,9 +1,18 @@
 const { sendSuccess } = require('../response');
 
-const createUserController = ({ userService }) => ({
+const createUserController = ({ userService, discoveryService }) => ({
   search: async (req, res) => {
-    const users = await userService.searchByChatId(req.query.query);
-    return sendSuccess(res, users);
+    if (discoveryService) {
+      const { results, nextCursor } = await discoveryService.searchUsers(req.user.uid, req.query);
+      return sendSuccess(res, results, {
+        meta: {
+          limit: req.query.limit || 15,
+          nextCursor,
+        },
+      });
+    }
+    const users = await userService.searchByChatId(req.query.q || req.query.query, req.user.uid);
+    return sendSuccess(res, Array.isArray(users) ? users : users.results || []);
   },
 
   updateProfile: async (req, res) => {

@@ -1,18 +1,29 @@
 const { NotFoundError, ValidationError } = require('../domain/errors');
 
-const createUserService = ({ userRepository, mediaStorage, logger }) => {
+const createUserService = ({
+  userRepository,
+  discoveryService,
+  chatIdService,
+  blockedUserRepository,
+  mediaStorage,
+  logger,
+}) => {
   return {
-    searchByChatId: async (searchQuery) => {
+    searchByChatId: async (searchQuery, requesterUid = null, extraParams = {}) => {
+      if (discoveryService && requesterUid) {
+        return discoveryService.searchUsers(requesterUid, { q: searchQuery, ...extraParams });
+      }
       const normalized = searchQuery.toLowerCase().trim();
       const user = await userRepository.findByChatId(normalized);
       if (!user) return [];
 
       return [
         {
-          name: user.name,
+          name: user.fullName || user.name,
+          fullName: user.fullName || user.name,
           chatId: user.chatId,
-          avatar: user.avatar || '',
-          firebaseUID: user.firebaseUID || user.uid,
+          avatar: user.profilePicture || user.avatar || '',
+          accountVisibility: user.accountVisibility === 'private' ? 'private' : 'public',
           publicKey: user.publicKey || null,
         },
       ];
@@ -34,18 +45,30 @@ const createUserService = ({ userRepository, mediaStorage, logger }) => {
         }
       }
 
-      const updates = {};
-      if (name) updates.name = name;
-      if (avatar) updates.avatar = avatar;
+      const updates = { updatedAt: new Date().toISOString() };
+      if (name) {
+        updates.name = name;
+        updates.fullName = name;
+      }
+      if (avatar) {
+        updates.avatar = avatar;
+        updates.profilePicture = avatar;
+      }
       if (avatarFileId) updates.avatarFileId = avatarFileId;
 
       await userRepository.update(uid, updates);
+      const merged = { ...existing, ...updates };
+      if (userRepository.upsertSearchIndex && chatIdService?.buildSearchIndex) {
+        await userRepository.upsertSearchIndex(uid, chatIdService.buildSearchIndex(merged));
+      }
 
       return {
         uid,
-        name: updates.name || existing.name || null,
-        avatar: updates.avatar || existing.avatar || null,
-        avatarFileId: updates.avatarFileId || existing.avatarFileId || null,
+        name: merged.name || null,
+        fullName: merged.fullName || merged.name || null,
+        avatar: merged.avatar || null,
+        profilePicture: merged.profilePicture || merged.avatar || null,
+        avatarFileId: merged.avatarFileId || null,
       };
     },
 
@@ -54,23 +77,30 @@ const createUserService = ({ userRepository, mediaStorage, logger }) => {
       if (contacts.length === 0) return [];
 
       const profileMap = await userRepository.findByUids(contacts.map((c) => c.uid));
+      const blockedList = blockedUserRepository
+        ? await blockedUserRepository.listBlockedByUser(uid)
+        : [];
+      const blockedSet = new Set(blockedList.map((b) => b.blockedUid));
 
-      return contacts.map((contact) => {
-        const profile = profileMap.get(contact.uid) || {};
-        return {
-          ...contact,
-          uid: contact.uid,
-          firebaseUID: contact.uid,
-          name: profile.name || contact.name,
-          email: profile.email || contact.email || '',
-          chatId: profile.chatId || contact.chatId || null,
-          avatar:
-            profile.avatar ||
-            contact.avatar ||
-            `https://api.dicebear.com/7.x/avataaars/svg?seed=${contact.uid}`,
-          publicKey: profile.publicKey || null,
-        };
-      });
+      return contacts
+        .filter((contact) => !blockedSet.has(contact.uid))
+        .map((contact) => {
+          const profile = profileMap.get(contact.uid) || {};
+          return {
+            ...contact,
+            uid: contact.uid,
+            firebaseUID: contact.uid,
+            name: profile.fullName || profile.name || contact.name,
+            chatId: profile.chatId || contact.chatId || null,
+            accountVisibility: profile.accountVisibility === 'private' ? 'private' : 'public',
+            avatar:
+              profile.profilePicture ||
+              profile.avatar ||
+              contact.avatar ||
+              `https://api.dicebear.com/7.x/avataaars/svg?seed=${contact.uid}`,
+            publicKey: profile.publicKey || null,
+          };
+        });
     },
 
     addContact: async (uid, contactInput) => {
@@ -81,12 +111,21 @@ const createUserService = ({ userRepository, mediaStorage, logger }) => {
       const targetUser = await userRepository.findByUid(contactUid);
       if (!targetUser) throw new NotFoundError('Target user not found');
 
+      if (targetUser.accountVisibility === 'private') {
+        // Private contacts require accepted request or existing contact entry
+        const existing = await userRepository.listContacts(uid);
+        const already = existing.some((c) => c.uid === contactUid);
+        if (!already) {
+          throw new ValidationError('Private accounts must accept a message request first');
+        }
+      }
+
       const record = {
         uid: contactUid,
         firebaseUID: contactUid,
-        name: targetUser.name || contactInput.name || 'User',
-        email: targetUser.email || contactInput.email || '',
-        avatar: targetUser.avatar || contactInput.avatar || '',
+        name: targetUser.fullName || targetUser.name || contactInput.name || 'User',
+        chatId: targetUser.chatId || null,
+        avatar: targetUser.profilePicture || targetUser.avatar || contactInput.avatar || '',
         addedAt: Date.now(),
       };
 

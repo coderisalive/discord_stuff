@@ -13,18 +13,60 @@ const request = async (promise) => {
 export const authApi = {
   resolveIdentifier: (identifier) =>
     request(apiClient.post('/auth/resolve-identifier', { identifier })),
+  requestSignupOtps: (payload) => request(apiClient.post('/auth/signup/send-otp', payload)),
+  verifySignupEmailOtp: (payload) => request(apiClient.post('/auth/signup/verify-email', payload)),
+  verifySignupMobileOtp: (payload) => request(apiClient.post('/auth/signup/verify-phone', payload)),
+  resendSignupOtp: ({ sessionId, channel }) => {
+    if (channel === 'email') {
+      return request(apiClient.post('/auth/signup/resend-email-otp', { sessionId }));
+    }
+    if (channel === 'phone' || channel === 'sms') {
+      return request(apiClient.post('/auth/signup/resend-phone-otp', { sessionId }));
+    }
+    return request(apiClient.post('/auth/signup/resend-otp', { sessionId, channel }));
+  },
+  completeVerifiedSignup: (payload) => request(apiClient.post('/auth/signup/complete', payload)),
   syncUser: (payload = {}) => request(apiClient.post('/auth/sync', payload)),
   getMe: () => request(apiClient.get('/auth/me')),
   changePassword: (payload) => request(apiClient.put('/auth/change-password', payload)),
 };
 
 export const userApi = {
-  searchByChatId: (query) =>
-    request(apiClient.get('/users/search', { params: { query } })),
+  searchByChatId: (queryOrParams) => {
+    const params =
+      typeof queryOrParams === 'string' ? { q: queryOrParams } : queryOrParams || {};
+    return request(apiClient.get('/users/search', { params }));
+  },
+  searchUsers: (params) => request(apiClient.get('/users/search', { params })),
   updateProfile: (updates) => request(apiClient.put('/users/profile', updates)),
   getContacts: () => request(apiClient.get('/users/contacts')),
   addContact: (contact) => request(apiClient.post('/users/contacts', { contact })),
   removeContact: (contactUid) => request(apiClient.delete(`/users/contacts/${contactUid}`)),
+};
+
+export const chatIdApi = {
+  checkAvailability: (chatId) =>
+    request(apiClient.get('/chat-id/availability', { params: { chatId } })),
+  changeChatId: (newChatId) => request(apiClient.put('/chat-id', { newChatId })),
+};
+
+export const privacyApi = {
+  getPrivacy: () => request(apiClient.get('/privacy')),
+  updatePrivacy: (payload) => request(apiClient.put('/privacy', payload)),
+  listBlocked: () => request(apiClient.get('/privacy/blocked')),
+  blockUser: (payload) => request(apiClient.post('/privacy/block', payload)),
+  unblockUser: (targetUid) => request(apiClient.delete(`/privacy/block/${targetUid}`)),
+};
+
+export const conversationApi = {
+  startDirect: (payload) => request(apiClient.post('/conversations/direct', payload)),
+};
+
+export const messageRequestApi = {
+  listRequests: (params = {}) => request(apiClient.get('/message-requests', { params })),
+  sendRequest: (payload) => request(apiClient.post('/message-requests', payload)),
+  respond: (requestId, action) =>
+    request(apiClient.post(`/message-requests/${requestId}/respond`, { action })),
 };
 
 export const chatApi = {

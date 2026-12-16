@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useChatsList } from '../hooks/useChatsList';
 import CreateGroupModal from './CreateGroupModal';
 import ProfileDrawer from './sidebar/ProfileDrawer';
 import NewChatDrawer from './sidebar/NewChatDrawer';
+import PrivacySettingsPanel from './sidebar/PrivacySettingsPanel';
+import MessageRequestsDrawer from './sidebar/MessageRequestsDrawer';
 import ThemeToggle from './ThemeToggle';
 
 const Sidebar = ({ onChatSelect, selectedChatId }) => {
@@ -16,70 +19,105 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
     uploadProfilePicture,
     searchUsers,
     getContacts,
-    addContact,
     removeContact,
     getGroups,
     changePassword,
     resetUnread,
+    checkChatIdAvailability,
+    changeChatId,
+    getPrivacySettings,
+    updatePrivacySettings,
+    listBlockedUsers,
+    blockUser,
+    unblockUser,
+    startDirectConversation,
+    listMessageRequests,
+    sendMessageRequest,
+    respondMessageRequest,
   } = useAuth();
 
-  const { allChats, setAllChats } = useChatsList({ user, socket, getContacts, getGroups });
+  const { allChats, setAllChats, refreshChats } = useChatsList({ user, socket, getContacts, getGroups });
 
   const [activeFilter, setActiveFilter] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
-  const [showProfile, setShowProfile] = useState(false);
-  const [showNewChat, setShowNewChat] = useState(false);
+  const [activeDrawer, setActiveDrawer] = useState('chats'); // chats | profile | newChat | privacy | requests
+  const [pendingRequestCount, setPendingRequestCount] = useState(0);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [profileModalChat, setProfileModalChat] = useState(null);
+
+  const loadPendingRequests = useCallback(async () => {
+    try {
+      const pending = await listMessageRequests({ direction: 'incoming', status: 'pending' });
+      setPendingRequestCount(Array.isArray(pending) ? pending.length : 0);
+    } catch {
+      // Ignore transient error
+    }
+  }, [listMessageRequests]);
+
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    const t = setTimeout(() => {
+      void loadPendingRequests();
+    }, 0);
+
+    const onReqReceived = (payload) => {
+      setPendingRequestCount((c) => c + 1);
+      toast(`New message request from ${payload?.peer?.name || 'someone'}`);
+    };
+    const onReqUpdated = (payload) => {
+      void loadPendingRequests();
+      if (payload?.status === 'accepted') {
+        toast.success(`${payload?.peer?.name || 'User'} accepted your message request`);
+        void refreshChats();
+      }
+    };
+
+    if (socket) {
+      socket.on('message_request_received', onReqReceived);
+      socket.on('message_request_updated', onReqUpdated);
+    }
+    return () => {
+      clearTimeout(t);
+      if (socket) {
+        socket.off('message_request_received', onReqReceived);
+        socket.off('message_request_updated', onReqUpdated);
+      }
+    };
+  }, [user?.uid, socket, loadPendingRequests, refreshChats]);
 
   const filteredChats = (allChats || []).filter((chat) => {
     if (!chat) return false;
     const nameStr = chat.name || chat.id || 'Unknown';
-    const emailStr = chat.email || '';
+    const chatIdStr = chat.chatId || '';
     const matchesSearch =
       nameStr.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (!chat.isGroup && emailStr.toLowerCase().includes(searchTerm.toLowerCase()));
+      (!chat.isGroup && chatIdStr.toLowerCase().includes(searchTerm.toLowerCase()));
 
     if (activeFilter === 'Unread') return matchesSearch && chat.unread > 0;
     if (activeFilter === 'Favourites') return matchesSearch && chat.favourite;
     return matchesSearch;
   });
 
-  const startChat = async (newUser) => {
-    const contactUid = newUser.firebaseUID || newUser.uid || newUser.id;
-    if (!contactUid) return;
+  const handleStartDirectChat = async (candidate) => {
+    const res = await startDirectConversation({ chatId: candidate.chatId });
+    const contact = res?.contact;
+    if (!contact?.uid) return;
 
-    const existingChat = allChats.find((c) => {
-      const idMatch = c.id === contactUid || c.uid === contactUid || c.firebaseUID === contactUid;
-      const emailMatch =
-        c.email && newUser.email && c.email.toLowerCase() === newUser.email.toLowerCase();
-      return idMatch || emailMatch;
-    });
+    const existingChat = allChats.find((c) => (c.uid || c.id) === contact.uid);
+    const chatEntry = existingChat || {
+      ...contact,
+      id: contact.uid,
+      lastMessage: 'Say hello',
+      lastMessageTime: Date.now(),
+      unread: 0,
+      favourite: false,
+    };
 
     if (!existingChat) {
-      const newChatObj = {
-        uid: contactUid,
-        firebaseUID: contactUid,
-        name: newUser.name || newUser.chatId || 'User',
-        email: newUser.email || '',
-        avatar:
-          newUser.avatar ||
-          `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
-            newUser.name || contactUid,
-          )}`,
-        lastMessage: 'Say hello',
-        lastMessageTime: Date.now(),
-        unread: 0,
-        favourite: false,
-      };
-      setAllChats((prev) => [newChatObj, ...prev]);
-      await addContact(newChatObj);
-      onChatSelect({ ...newChatObj, id: contactUid });
-    } else {
-      onChatSelect(existingChat);
+      setAllChats((prev) => [chatEntry, ...prev]);
     }
-
-    setShowNewChat(false);
+    onChatSelect(chatEntry);
+    setActiveDrawer('chats');
   };
 
   const handleRemoveContact = async (e, chatUid) => {
@@ -89,26 +127,66 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
     }
   };
 
-  if (showProfile) {
+  if (activeDrawer === 'profile') {
     return (
       <ProfileDrawer
         user={user}
         socket={socket}
-        onClose={() => setShowProfile(false)}
+        onClose={() => setActiveDrawer('chats')}
         onLogout={logout}
         onUpdateProfile={updateProfile}
         onUploadAvatar={uploadProfilePicture}
         onChangePassword={changePassword}
+        onCheckChatIdAvailability={checkChatIdAvailability}
+        onChangeChatId={changeChatId}
+        onOpenPrivacy={() => setActiveDrawer('privacy')}
       />
     );
   }
 
-  if (showNewChat) {
+  if (activeDrawer === 'privacy') {
+    return (
+      <PrivacySettingsPanel
+        user={user}
+        getPrivacySettings={getPrivacySettings}
+        updatePrivacySettings={updatePrivacySettings}
+        checkChatIdAvailability={checkChatIdAvailability}
+        changeChatId={changeChatId}
+        listBlockedUsers={listBlockedUsers}
+        unblockUser={unblockUser}
+        onOpenRequests={() => setActiveDrawer('requests')}
+        onClose={() => setActiveDrawer('chats')}
+      />
+    );
+  }
+
+  if (activeDrawer === 'requests') {
+    return (
+      <MessageRequestsDrawer
+        listMessageRequests={listMessageRequests}
+        respondMessageRequest={respondMessageRequest}
+        blockUser={blockUser}
+        listBlockedUsers={listBlockedUsers}
+        unblockUser={unblockUser}
+        onAcceptedChat={() => {
+          void loadPendingRequests();
+          void refreshChats();
+        }}
+        onClose={() => {
+          void loadPendingRequests();
+          setActiveDrawer('chats');
+        }}
+      />
+    );
+  }
+
+  if (activeDrawer === 'newChat') {
     return (
       <NewChatDrawer
         searchUsers={searchUsers}
-        onSelectUser={startChat}
-        onClose={() => setShowNewChat(false)}
+        onStartDirectChat={handleStartDirectChat}
+        onSendMessageRequest={sendMessageRequest}
+        onClose={() => setActiveDrawer('chats')}
       />
     );
   }
@@ -119,17 +197,38 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
         <div className="header-top">
           <h1>Chats</h1>
           <div className="header-actions">
-            <button type="button" className="icon-btn" title="Profile" onClick={() => setShowProfile(true)}>
+            <button type="button" className="icon-btn" title="Profile" aria-label="Profile" onClick={() => setActiveDrawer('profile')}>
               <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
                 <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
               </svg>
             </button>
-            <button type="button" className="icon-btn" title="New Group" onClick={() => setShowCreateGroup(true)}>
+            <button type="button" className="icon-btn" title="Privacy & Discovery" aria-label="Privacy & Discovery" onClick={() => setActiveDrawer('privacy')}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ position: 'relative' }}
+              title="Message Requests"
+              aria-label="Message Requests"
+              onClick={() => setActiveDrawer('requests')}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                <polyline points="22,6 12,13 2,6" />
+              </svg>
+              {pendingRequestCount > 0 && (
+                <span className="icon-badge-dot">{pendingRequestCount}</span>
+              )}
+            </button>
+            <button type="button" className="icon-btn" title="New Group" aria-label="New Group" onClick={() => setShowCreateGroup(true)}>
               <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
                 <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 2.02 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
               </svg>
             </button>
-            <button type="button" className="icon-btn" title="New Chat" onClick={() => setShowNewChat(true)}>
+            <button type="button" className="icon-btn" title="Find People" aria-label="Find People" onClick={() => setActiveDrawer('newChat')}>
               <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
                 <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
               </svg>
@@ -290,9 +389,9 @@ const Sidebar = ({ onChatSelect, selectedChatId }) => {
               }}
             />
             <h2 style={{ marginBottom: '8px', wordBreak: 'break-word' }}>{profileModalChat.name}</h2>
-            {profileModalChat.email && (
-              <p className="mono-text" style={{ color: 'var(--text-secondary)', marginBottom: '8px', fontSize: '14px', wordBreak: 'break-word' }}>
-                {profileModalChat.email}
+            {profileModalChat.chatId && (
+              <p className="mono-text" style={{ color: 'var(--accent)', marginBottom: '8px', fontSize: '14px', wordBreak: 'break-word' }}>
+                {profileModalChat.chatId}
               </p>
             )}
             {profileModalChat.isGroup && (

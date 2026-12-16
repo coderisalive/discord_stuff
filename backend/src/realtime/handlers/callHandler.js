@@ -1,14 +1,23 @@
 const { callTargetSchema, callSignalSchema } = require('../../domain/validators');
 const { ROOMS } = require('../rooms');
 
-const registerCallHandlers = ({ io, socket, logger }) => {
+const registerCallHandlers = ({ io, socket, privacyService, logger }) => {
   const uid = socket.data.user.uid;
 
-  socket.on('call_user', (rawData) => {
+  socket.on('call_user', async (rawData) => {
     const parsed = callTargetSchema.safeParse(rawData);
     if (!parsed.success) return;
     const { to, name, avatar, isVideo } = parsed.data;
     if (to === uid) return;
+
+    if (privacyService) {
+      try {
+        await privacyService.canUsersInteract(uid, to);
+      } catch {
+        socket.emit('call_error', { error: 'Calling unavailable due to privacy or block settings' });
+        return;
+      }
+    }
 
     io.to(ROOMS.user(to)).emit('incoming_call', {
       from: uid,

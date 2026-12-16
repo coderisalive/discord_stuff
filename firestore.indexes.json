@@ -21,6 +21,30 @@
       "fields": [
         { "fieldPath": "createdAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "userSearchIndexes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "accountVisibility", "order": "ASCENDING" },
+        { "fieldPath": "nameTokens", "arrayConfig": "CONTAINS" }
+      ]
+    },
+    {
+      "collectionGroup": "userSearchIndexes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "accountVisibility", "order": "ASCENDING" },
+        { "fieldPath": "emailHash", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "userSearchIndexes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "accountVisibility", "order": "ASCENDING" },
+        { "fieldPath": "phoneHash", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

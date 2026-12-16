@@ -12,30 +12,63 @@ service cloud.firestore {
 
     // --- USER PROFILES ---
     match /users/{userId} {
-      // Allow getting a specific user document (needed for E2EE public keys),
-      // while blocking collection listing to protect email privacy.
-      allow get: if isSignedIn();
+      // Users can read only their own full profile directly; cross-user lookups,
+      // ChatID reservations, and privacy changes go through trusted backend APIs.
+      allow get: if isSignedIn() && request.auth.uid == userId;
       allow list: if false;
-      allow write: if isSignedIn() && request.auth.uid == userId;
+      allow create, update, delete: if false;
 
       // Sub-collections (contacts, meta, groups)
       match /{allSubcollections=**} {
-        allow read, write: if isSignedIn() && request.auth.uid == userId;
+        allow read: if isSignedIn() && request.auth.uid == userId;
+        allow write: if false;
       }
+    }
+
+    // --- SERVER-MANAGED PRIVACY, CHATID & DISCOVERY COLLECTIONS ---
+    match /pendingSignups/{sessionId} {
+      allow read, write: if false;
+    }
+
+    match /emailReservations/{email} {
+      allow read, write: if false;
+    }
+
+    match /phoneReservations/{phone} {
+      allow read, write: if false;
+    }
+
+    match /chatIdReservations/{chatId} {
+      allow read, write: if false;
+    }
+
+    match /historicalChatIds/{chatId} {
+      allow read, write: if false;
+    }
+
+    match /userSearchIndexes/{userId} {
+      allow read, write: if false;
+    }
+
+    match /messageRequests/{pairId} {
+      allow read: if isSignedIn() &&
+        (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /blockedUsers/{blockId} {
+      allow read: if isSignedIn() && resource.data.blockerUid == request.auth.uid;
+      allow write: if false;
     }
 
     // --- PRIVATE CHATS ---
     match /chats/{chatId} {
-      allow read, write: if isSignedIn() && chatId.split('_').hasAny([request.auth.uid]);
+      allow read: if isSignedIn() && chatId.split('_').hasAny([request.auth.uid]);
+      allow write: if false;
 
       match /messages/{messageId} {
         allow read: if isSignedIn() && chatId.split('_').hasAny([request.auth.uid]);
-        allow create: if isSignedIn() &&
-          chatId.split('_').hasAny([request.auth.uid]) &&
-          request.resource.data.senderId == request.auth.uid;
-        allow update, delete: if isSignedIn() &&
-          chatId.split('_').hasAny([request.auth.uid]) &&
-          resource.data.senderId == request.auth.uid;
+        allow create, update, delete: if false;
       }
     }
 

@@ -36,11 +36,12 @@ const startServer = () => {
     mediaStorage,
     movieRepository: repositories.movieRepository,
     movieStorage,
+    pendingSignupRepository: repositories.pendingSignupRepository,
     logger,
   });
 
   server.listen(env.PORT, () => {
-    logger.info('BIT CHATHUB server started', { port: env.PORT, env: env.NODE_ENV });
+    logger.info('FreindsFlow server started', { port: env.PORT, env: env.NODE_ENV });
   });
 
   const shutdown = (signal) => {

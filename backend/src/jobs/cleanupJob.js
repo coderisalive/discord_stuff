@@ -7,6 +7,7 @@ const runCleanupPass = async ({
   mediaStorage,
   movieRepository,
   movieStorage,
+  pendingSignupRepository,
   logger,
   now = Date.now(),
 }) => {
@@ -47,17 +48,38 @@ const runCleanupPass = async ({
     }
   }
 
-  if (deleted > 0 || deletedMovies > 0) {
-    logger?.info('Cleanup pass complete', { deleted, deletedMovies });
+  let deletedPendingSignups = 0;
+  if (pendingSignupRepository) {
+    try {
+      const expiredSignups = await pendingSignupRepository.findExpired(now);
+      for (const pending of expiredSignups) {
+        await pendingSignupRepository.deleteById(pending.id);
+        deletedPendingSignups += 1;
+      }
+    } catch (err) {
+      logger?.warn('Expired pending signup cleanup encountered an error', { error: err });
+    }
+  }
+
+  if (deleted > 0 || deletedMovies > 0 || deletedPendingSignups > 0) {
+    logger?.info('Cleanup pass complete', { deleted, deletedMovies, deletedPendingSignups });
   }
   return {
     deleted,
     ...(movieRepository ? { deletedMovies } : {}),
+    ...(pendingSignupRepository ? { deletedPendingSignups } : {}),
     skipped: !mediaStorage?.isConfigured?.(),
   };
 };
 
-const initCleanupJob = ({ uploadRepository, mediaStorage, movieRepository, movieStorage, logger }) => {
+const initCleanupJob = ({
+  uploadRepository,
+  mediaStorage,
+  movieRepository,
+  movieStorage,
+  pendingSignupRepository,
+  logger,
+}) => {
   const task = cron.schedule('0 * * * *', async () => {
     try {
       await runCleanupPass({
@@ -65,6 +87,7 @@ const initCleanupJob = ({ uploadRepository, mediaStorage, movieRepository, movie
         mediaStorage,
         movieRepository,
         movieStorage,
+        pendingSignupRepository,
         logger,
       });
     } catch (err) {

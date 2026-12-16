@@ -107,7 +107,12 @@ const createSocketServer = ({
       logger,
     });
 
-    registerCallHandlers({ io, socket, logger });
+    registerCallHandlers({
+      io,
+      socket,
+      privacyService: services.privacyService,
+      logger,
+    });
 
     registerGameHandlers({
       io,
@@ -115,6 +120,7 @@ const createSocketServer = ({
       gameService: services.gameService,
       chatRepository: repositories.chatRepository,
       userRepository: repositories.userRepository,
+      privacyService: services.privacyService,
       logger,
     });
 

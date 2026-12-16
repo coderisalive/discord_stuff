@@ -6,7 +6,7 @@ const { sendError } = require('../response');
 const createErrorHandler = ({ logger, isProduction }) => {
   // eslint-disable-next-line no-unused-vars
   return (err, req, res, next) => {
-    if (err instanceof AppError) {
+    if (err instanceof AppError || (err && err.isOperational === true && Number.isInteger(err.statusCode))) {
       return sendError(res, {
         statusCode: err.statusCode,
         code: err.code,

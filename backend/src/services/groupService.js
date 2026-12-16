@@ -1,8 +1,9 @@
 const { v4: uuidv4 } = require('uuid');
 const { formatLastMessagePreview } = require('../domain/messagePreview');
 const { ForbiddenError, NotFoundError, ValidationError } = require('../domain/errors');
+const { normalizeChatId } = require('../domain/chatId');
 
-const createGroupService = ({ groupRepository, userRepository }) => {
+const createGroupService = ({ groupRepository, userRepository, privacyService }) => {
   const assertMember = async (groupId, uid) => {
     const group = await groupRepository.findById(groupId);
     if (!group) throw new NotFoundError('Group not found');
@@ -76,13 +77,26 @@ const createGroupService = ({ groupRepository, userRepository }) => {
         .filter(Boolean);
     },
 
-    addGroupMember: async (requesterUid, groupId, { newMemberUid, wrappedKey }) => {
+    addGroupMember: async (requesterUid, groupId, { newMemberUid, chatId, wrappedKey }) => {
       const group = await assertMember(groupId, requesterUid);
-      const targetUser = await userRepository.findByUid(newMemberUid);
-      if (!targetUser) throw new NotFoundError('Target user not found');
+      let resolvedUid = newMemberUid;
+      let targetUser = null;
 
-      if (group.members.includes(newMemberUid)) {
-        return { newMemberUid, alreadyMember: true, members: group.members };
+      if (chatId && !resolvedUid) {
+        targetUser = await userRepository.findByChatId(normalizeChatId(chatId));
+        resolvedUid = targetUser?.uid || targetUser?.firebaseUID;
+      } else if (resolvedUid) {
+        targetUser = await userRepository.findByUid(resolvedUid);
+      }
+
+      if (!targetUser || !resolvedUid) throw new NotFoundError('Target user not found');
+
+      if (privacyService) {
+        await privacyService.canUsersInteract(requesterUid, resolvedUid, { targetUser });
+      }
+
+      if (group.members.includes(resolvedUid)) {
+        return { newMemberUid: resolvedUid, alreadyMember: true, members: group.members };
       }
 
       const groupSummary = {
@@ -97,13 +111,24 @@ const createGroupService = ({ groupRepository, userRepository }) => {
 
       await groupRepository.addMember({
         groupId,
-        newMemberUid,
+        newMemberUid: resolvedUid,
         groupSummary,
         wrappedKey,
         wrapperUid: requesterUid,
       });
 
-      return { newMemberUid, alreadyMember: false, members: [...group.members, newMemberUid] };
+      return {
+        newMemberUid: resolvedUid,
+        alreadyMember: false,
+        members: [...group.members, resolvedUid],
+        addedUser: {
+          uid: resolvedUid,
+          name: targetUser.fullName || targetUser.name || 'User',
+          chatId: targetUser.chatId || null,
+          avatar: targetUser.profilePicture || targetUser.avatar || '',
+          publicKey: targetUser.publicKey || null,
+        },
+      };
     },
 
     getGroupKey: async (uid, groupId) => {

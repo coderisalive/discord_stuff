@@ -15,15 +15,15 @@ const ChatInfoModal = ({ chat, onClose }) => {
           style={{ width: '112px', height: '112px', borderRadius: '50%', marginBottom: '16px', border: '2px solid var(--accent)' }}
         />
         <h2 style={{ marginBottom: '8px', wordBreak: 'break-word' }}>{chat.name}</h2>
-        {chat.email && (
-          <p className="mono-text" style={{ color: 'var(--text-secondary)', marginBottom: '8px', fontSize: '14px', wordBreak: 'break-word' }}>
-            {chat.email}
+        {chat.chatId && (
+          <p className="mono-text" style={{ color: 'var(--accent)', marginBottom: '8px', fontSize: '14px', wordBreak: 'break-word' }}>
+            {chat.chatId}
           </p>
         )}
-        {(chat.uid || chat.id) && (
-          <p className="mono-text" style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>
-            ID: {chat.uid || chat.id}
-          </p>
+        {chat.accountVisibility && (
+          <span className={`visibility-pill ${chat.accountVisibility === 'private' ? 'private' : 'public'}`}>
+            {chat.accountVisibility === 'private' ? 'Private Account' : 'Public Account'}
+          </span>
         )}
       </div>
     </div>

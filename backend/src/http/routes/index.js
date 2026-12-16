@@ -6,6 +6,8 @@ const { createGroupRoutes } = require('./groupRoutes');
 const { createUploadRoutes } = require('./uploadRoutes');
 const { createHealthRoutes } = require('./healthRoutes');
 const { createWatchPartyRoutes } = require('./watchPartyRoutes');
+const { createPrivacyRoutes } = require('./privacyRoutes');
+const { createMessageRequestRoutes } = require('./messageRequestRoutes');
 
 const createApiRouter = ({
   controllers,
@@ -26,7 +28,32 @@ const createApiRouter = ({
       authLimiter: limiters.authLimiter,
     }),
   );
-  router.use('/users', createUserRoutes({ userController: controllers.user, protect }));
+  router.use(
+    '/users',
+    createUserRoutes({
+      userController: controllers.user,
+      protect,
+      searchLimiter: limiters.authLimiter,
+    }),
+  );
+  if (controllers.privacy) {
+    const { chatIdRouter, privacyRouter } = createPrivacyRoutes({
+      privacyController: controllers.privacy,
+      protect,
+      sensitiveLimiter: limiters.authLimiter,
+    });
+    router.use('/chat-id', chatIdRouter);
+    router.use('/privacy', privacyRouter);
+  }
+  if (controllers.messageRequest) {
+    const { conversationRouter, requestRouter } = createMessageRequestRoutes({
+      messageRequestController: controllers.messageRequest,
+      protect,
+      sensitiveLimiter: limiters.authLimiter,
+    });
+    router.use('/conversations', conversationRouter);
+    router.use('/message-requests', requestRouter);
+  }
   router.use('/messages', createChatRoutes({ chatController: controllers.chat, protect }));
   router.use('/groups', createGroupRoutes({ groupController: controllers.group, protect }));
   router.use(

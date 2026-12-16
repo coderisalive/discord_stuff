@@ -8,6 +8,9 @@ dotenv.config();
 const DEFAULT_CORS_PATTERNS = [
   '^http://localhost:\\d+$',
   '^http://127\\.0\\.0\\.1:\\d+$',
+  '^https://freindsflow\\.vercel\\.app$',
+  '^https://freindsflow-.*\\.vercel\\.app$',
+  '^https://freindsflow\\.onrender\\.com$',
   '^https://bit-chathub\\.vercel\\.app$',
   '^https://bit-chathub-.*\\.vercel\\.app$',
   '^https://bit-chathub\\.onrender\\.com$',
@@ -41,6 +44,18 @@ const envSchema = z.object({
   MOVIE_TTL_MS: z.coerce.number().int().positive().default(24 * 60 * 60 * 1000),
   MOVIE_DOWNLOAD_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
   FFPROBE_PATH: z.preprocess(emptyToUndefined, z.string().optional()),
+  BREVO_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  BREVO_SENDER_EMAIL: z.preprocess(emptyToUndefined, z.string().email().optional()),
+  BREVO_SENDER_NAME: z.preprocess(emptyToUndefined, z.string().default('FreindsFlow')),
+  BREVO_SMS_SENDER: z.preprocess(emptyToUndefined, z.string().max(15).default('FreindsFlow')),
+  DIOTP_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  DIOTP_BASE_URL: z.preprocess(
+    emptyToUndefined,
+    z.string().url().default('https://api-diotp.diorbit.com/v1'),
+  ),
+  OTP_TTL_MS: z.coerce.number().int().positive().default(5 * 60 * 1000),
+  OTP_COOLDOWN_MS: z.coerce.number().int().positive().default(60 * 1000),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 

@@ -1,17 +1,18 @@
 const express = require('express');
 const { validate } = require('../middleware/validate');
-const {
-  updateProfileSchema,
-  addContactSchema,
-  searchUsersQuerySchema,
-} = require('../../domain/validators');
+const { updateProfileSchema, addContactSchema } = require('../../domain/validators');
+const { unifiedSearchQuerySchema } = require('../../domain/privacyValidators');
 
-const createUserRoutes = ({ userController, protect }) => {
+const createUserRoutes = ({ userController, protect, searchLimiter }) => {
   const router = express.Router();
 
   router.use(protect);
 
-  router.get('/search', validate(searchUsersQuerySchema, 'query'), userController.search);
+  if (searchLimiter) {
+    router.get('/search', searchLimiter, validate(unifiedSearchQuerySchema, 'query'), userController.search);
+  } else {
+    router.get('/search', validate(unifiedSearchQuerySchema, 'query'), userController.search);
+  }
   router.put('/profile', validate(updateProfileSchema), userController.updateProfile);
   router.get('/contacts', userController.getContacts);
   router.post('/contacts', validate(addContactSchema), userController.addContact);

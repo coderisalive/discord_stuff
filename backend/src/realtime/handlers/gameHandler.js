@@ -7,7 +7,15 @@ const {
 const { buildDirectChatId } = require('../../domain/chatId');
 const { ROOMS } = require('../rooms');
 
-const registerGameHandlers = ({ io, socket, gameService, chatRepository, userRepository, logger }) => {
+const registerGameHandlers = ({
+  io,
+  socket,
+  gameService,
+  chatRepository,
+  userRepository,
+  privacyService,
+  logger,
+}) => {
   const uid = socket.data.user.uid;
 
   socket.on('create_game', async (rawData, ack) => {
@@ -20,6 +28,9 @@ const registerGameHandlers = ({ io, socket, gameService, chatRepository, userRep
 
     try {
       const { targetUid, gameType, senderName } = parsed.data;
+      if (privacyService) {
+        await privacyService.canUsersInteract(uid, targetUid);
+      }
       const result = gameService.createGame(uid, targetUid, gameType);
       if (result.error) {
         socket.emit('game_error', { error: result.error });

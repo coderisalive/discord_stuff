@@ -242,3 +242,46 @@
     justify-content: center;
     background: var(--bg);
 }
+
+@media (max-width: 640px) {
+    .call-container {
+        max-height: none;
+        height: 100vh;
+        height: 100dvh;
+        border-radius: 0;
+        border: none;
+    }
+
+    .local-video-container {
+        width: 110px;
+        height: 148px;
+        right: 14px;
+        bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .call-info {
+        top: calc(28px + env(safe-area-inset-top, 0px));
+        padding: 0 16px;
+    }
+
+    .caller-avatar {
+        width: 84px;
+        height: 84px;
+    }
+
+    .caller-name {
+        font-size: 20px;
+    }
+
+    .call-controls {
+        bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+        gap: 12px;
+    }
+
+    .incoming-call-notification {
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        left: 12px;
+        right: 12px;
+        width: auto;
+    }
+}

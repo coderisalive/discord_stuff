@@ -1,4 +1,9 @@
-const { generateUniqueChatId } = require('../domain/chatId');
+const {
+  generateUniqueAutoChatId,
+  normalizeChatId,
+  normalizeEmail,
+  normalizePhone,
+} = require('../domain/chatId');
 const {
   NotFoundError,
   UnauthorizedError,
@@ -6,52 +11,137 @@ const {
   ServiceUnavailableError,
 } = require('../domain/errors');
 
-const createAuthService = ({ userRepository, getAuth, httpClient, firebaseApiKey }) => {
+const createAuthService = ({ userRepository, chatIdService, getAuth, httpClient, firebaseApiKey }) => {
+  const pickUniqueAutoChatId = async (name, email) => {
+    if (chatIdService?.generateInitialChatId) {
+      return chatIdService.generateInitialChatId(name, email);
+    }
+    const checkTaken = (candidate) =>
+      userRepository.isChatIdReservedOrHistorical
+        ? userRepository.isChatIdReservedOrHistorical(normalizeChatId(candidate))
+        : userRepository.chatIdExists(candidate);
+    return generateUniqueAutoChatId(checkTaken, name, email);
+  };
+
   return {
-    syncUser: async (authUser, { publicKey, encryptedPrivateKey } = {}) => {
+    syncUser: async (
+      authUser,
+      {
+        publicKey,
+        encryptedPrivateKey,
+        fullName,
+        name: bodyName,
+        mobileNumber,
+        profilePicture,
+        avatar,
+        avatarFileId,
+      } = {},
+    ) => {
       const { uid, email, name, picture } = authUser;
       const existing = await userRepository.findByUid(uid);
 
       if (!existing) {
-        const chatId = await generateUniqueChatId(
-          (candidate) => userRepository.chatIdExists(candidate),
-          name,
-          email,
-        );
+        const resolvedName = (fullName || bodyName || name || 'User').trim();
+        const normEmail = normalizeEmail(email || '');
+        const normPhone = normalizePhone(mobileNumber || '');
+        const resolvedAvatar = profilePicture || avatar || picture || '';
+        const chatId = await pickUniqueAutoChatId(resolvedName, normEmail);
+        const normalizedChatId = normalizeChatId(chatId);
+        const nowIso = new Date().toISOString();
 
         const newUser = {
-          name: name || 'User',
-          email: email ? email.toLowerCase() : '',
-          avatar: picture || '',
-          chatId,
+          uid,
           firebaseUID: uid,
+          fullName: resolvedName,
+          name: resolvedName,
+          email: normEmail,
+          normalizedEmail: normEmail,
+          mobileNumber: normPhone,
+          normalizedPhone: normPhone,
+          profilePicture: resolvedAvatar,
+          avatar: resolvedAvatar,
+          ...(avatarFileId ? { avatarFileId } : {}),
+          chatId,
+          normalizedChatId,
+          accountVisibility: 'public',
+          emailDiscoverable: false,
+          phoneDiscoverable: false,
+          chatIdChanged: false,
+          chatIdChangedAt: null,
           publicKey: publicKey || null,
           encryptedPrivateKey: encryptedPrivateKey || null,
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso,
+          updatedAt: nowIso,
         };
 
-        await userRepository.create(uid, newUser);
+        const searchIndex = chatIdService?.buildSearchIndex
+          ? chatIdService.buildSearchIndex(newUser)
+          : null;
+
+        if (userRepository.createWithChatId) {
+          await userRepository.createWithChatId({
+            uid,
+            userData: newUser,
+            normalizedChatId,
+            searchIndex,
+          });
+        } else {
+          await userRepository.create(uid, newUser);
+        }
         return { user: newUser, created: true };
       }
 
       const updates = {};
+      if (!existing.uid) updates.uid = uid;
+      if (!existing.fullName && (fullName || bodyName || existing.name || name)) {
+        updates.fullName = (fullName || bodyName || existing.name || name).trim();
+      }
+      if (mobileNumber && !existing.mobileNumber) {
+        const normPhone = normalizePhone(mobileNumber);
+        updates.mobileNumber = normPhone;
+        updates.normalizedPhone = normPhone;
+      }
+      if ((profilePicture || avatar) && !existing.avatar) {
+        const pic = profilePicture || avatar;
+        updates.avatar = pic;
+        updates.profilePicture = pic;
+      }
+      if (avatarFileId && !existing.avatarFileId) {
+        updates.avatarFileId = avatarFileId;
+      }
+      if (!existing.normalizedEmail && (existing.email || email)) {
+        updates.normalizedEmail = normalizeEmail(existing.email || email);
+      }
       if (!existing.chatId) {
-        updates.chatId = await generateUniqueChatId(
-          (candidate) => userRepository.chatIdExists(candidate),
-          existing.name,
-          existing.email,
-        );
+        const chatId = await pickUniqueAutoChatId(existing.fullName || existing.name, existing.email);
+        updates.chatId = chatId;
+        updates.normalizedChatId = normalizeChatId(chatId);
+        if (userRepository.reserveChatIdIfMissing) {
+          await userRepository.reserveChatIdIfMissing({
+            uid,
+            chatId,
+            normalizedChatId: updates.normalizedChatId,
+          });
+        }
+      } else if (!existing.normalizedChatId) {
+        updates.normalizedChatId = normalizeChatId(existing.chatId);
       }
-      if (publicKey && !existing.publicKey) {
-        updates.publicKey = publicKey;
-      }
+      if (!existing.accountVisibility) updates.accountVisibility = 'public';
+      if (typeof existing.emailDiscoverable !== 'boolean') updates.emailDiscoverable = false;
+      if (typeof existing.phoneDiscoverable !== 'boolean') updates.phoneDiscoverable = false;
+      if (typeof existing.chatIdChanged !== 'boolean') updates.chatIdChanged = false;
+      if (publicKey && !existing.publicKey) updates.publicKey = publicKey;
       if (encryptedPrivateKey && !existing.encryptedPrivateKey) {
         updates.encryptedPrivateKey = encryptedPrivateKey;
       }
 
       if (Object.keys(updates).length > 0) {
+        updates.updatedAt = new Date().toISOString();
         await userRepository.update(uid, updates);
         Object.assign(existing, updates);
+        if (userRepository.upsertSearchIndex && chatIdService?.buildSearchIndex) {
+          await userRepository.upsertSearchIndex(uid, chatIdService.buildSearchIndex(existing));
+        }
       }
 
       return { user: existing, created: false };
@@ -60,7 +150,17 @@ const createAuthService = ({ userRepository, getAuth, httpClient, firebaseApiKey
     getMe: async (uid) => {
       const user = await userRepository.findByUid(uid);
       if (!user) throw new NotFoundError('User not found');
-      return user;
+      return {
+        ...user,
+        uid: user.uid || uid,
+        firebaseUID: user.firebaseUID || uid,
+        fullName: user.fullName || user.name || 'User',
+        accountVisibility: user.accountVisibility === 'private' ? 'private' : 'public',
+        emailDiscoverable: Boolean(user.emailDiscoverable),
+        phoneDiscoverable: Boolean(user.phoneDiscoverable),
+        chatIdChanged: Boolean(user.chatIdChanged),
+        chatIdChangedAt: user.chatIdChangedAt || null,
+      };
     },
 
     changePassword: async ({ uid, email }, { oldPassword, newPassword, confirmPassword }) => {
@@ -94,7 +194,6 @@ const createAuthService = ({ userRepository, getAuth, httpClient, firebaseApiKey
     resolveIdentifier: async (identifier) => {
       const idStr = identifier.trim();
       if (idStr.includes('@') && idStr.includes('.')) {
-        // Distinguish email vs chatId: emails have a TLD after '@'
         const afterAt = idStr.split('@')[1] || '';
         if (afterAt.includes('.')) {
           return { email: idStr.toLowerCase() };

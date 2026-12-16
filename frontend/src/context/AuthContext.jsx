@@ -2,12 +2,23 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  signInWithCustomToken,
   createUserWithEmailAndPassword,
   signOut,
   updateProfile as updateFirebaseProfile,
 } from 'firebase/auth';
 import { auth } from '../config/firebaseConfig';
-import { authApi, userApi, chatApi, groupApi, uploadApi } from '../services/api';
+import {
+  authApi,
+  userApi,
+  chatApi,
+  groupApi,
+  uploadApi,
+  chatIdApi,
+  privacyApi,
+  conversationApi,
+  messageRequestApi,
+} from '../services/api';
 import { createKeyManager } from '../services/cryptoService';
 import { SocketProvider, useSocket } from './SocketContext';
 
@@ -74,26 +85,72 @@ export const AuthProvider = ({ children }) => {
     return auth;
   };
 
-  const signupWithE2EE = useCallback(async (email, password, name, recoveryPassphrase) => {
-    const authClient = requireAuthClient();
-    const userCredential = await createUserWithEmailAndPassword(authClient, email, password);
-    await updateFirebaseProfile(userCredential.user, { displayName: name });
+  const signupWithE2EE = useCallback(
+    async (
+      emailOrPayload,
+      passwordArg,
+      nameArg,
+      recoveryPassphraseArg,
+    ) => {
+      const payload =
+        typeof emailOrPayload === 'object' && emailOrPayload !== null
+          ? emailOrPayload
+          : {
+              email: emailOrPayload,
+              password: passwordArg,
+              fullName: nameArg,
+              recoveryPassphrase: recoveryPassphraseArg,
+            };
 
-    const { publicKey, encryptedPrivateKey } = await keyManagerRef.current.initializeIdentity(
-      userCredential.user.uid,
-      recoveryPassphrase,
-    );
+      const {
+        email,
+        password,
+        fullName,
+        mobileNumber = '',
+        recoveryPassphrase,
+        profilePictureFile = null,
+      } = payload;
 
-    const synced = await authApi.syncUser({ publicKey, encryptedPrivateKey });
-    setUser({
-      ...userCredential.user,
-      ...synced,
-      uid: userCredential.user.uid,
-      firebaseUID: synced.firebaseUID || userCredential.user.uid,
-    });
-    setRecoveryStatus('ready');
-    return userCredential.user;
-  }, []);
+      const authClient = requireAuthClient();
+      const userCredential = await createUserWithEmailAndPassword(authClient, email, password);
+      await updateFirebaseProfile(userCredential.user, { displayName: fullName });
+
+      let profilePicture = null;
+      let avatarFileId = null;
+      if (profilePictureFile) {
+        try {
+          const uploaded = await uploadApi.uploadMedia(profilePictureFile, { skipTrack: true });
+          profilePicture = uploaded?.url || null;
+          avatarFileId = uploaded?.fileId || null;
+        } catch {
+          // Optional avatar upload failure must not block account creation
+        }
+      }
+
+      const { publicKey, encryptedPrivateKey } = await keyManagerRef.current.initializeIdentity(
+        userCredential.user.uid,
+        recoveryPassphrase,
+      );
+
+      const synced = await authApi.syncUser({
+        publicKey,
+        encryptedPrivateKey,
+        fullName,
+        mobileNumber: mobileNumber || undefined,
+        ...(profilePicture ? { profilePicture } : {}),
+        ...(avatarFileId ? { avatarFileId } : {}),
+      });
+      setUser({
+        ...userCredential.user,
+        ...synced,
+        uid: userCredential.user.uid,
+        firebaseUID: synced.firebaseUID || userCredential.user.uid,
+      });
+      setRecoveryStatus('ready');
+      return userCredential.user;
+    },
+    [],
+  );
 
   const login = useCallback(async (identifier, password) => {
     const authClient = requireAuthClient();
@@ -179,19 +236,67 @@ export const AuthProvider = ({ children }) => {
   );
 
   const addGroupMember = useCallback(
-    async (groupId, newMemberUid) => {
+    async (groupId, targetInput) => {
       try {
-        const wrappedKey = await keyManagerRef.current.wrapGroupKeyForMember(
-          groupId,
-          newMemberUid,
-          currentUid,
-        );
-        return await groupApi.addMember(groupId, { newMemberUid, wrappedKey });
+        const isObj = typeof targetInput === 'object' && targetInput !== null;
+        const newMemberUid = isObj ? targetInput.uid : targetInput;
+        const chatId = isObj ? targetInput.chatId : undefined;
+        let wrappedKey = null;
+        if (newMemberUid) {
+          wrappedKey = await keyManagerRef.current.wrapGroupKeyForMember(
+            groupId,
+            newMemberUid,
+            currentUid,
+          );
+        }
+        return await groupApi.addMember(groupId, {
+          ...(newMemberUid ? { newMemberUid } : {}),
+          ...(chatId ? { chatId } : {}),
+          wrappedKey,
+        });
       } catch {
         return null;
       }
     },
     [currentUid],
+  );
+
+  const requestSignupOtps = useCallback((payload) => authApi.requestSignupOtps(payload), []);
+  const verifySignupEmailOtp = useCallback(
+    (payload) => authApi.verifySignupEmailOtp(payload),
+    [],
+  );
+  const verifySignupMobileOtp = useCallback(
+    (payload) => authApi.verifySignupMobileOtp(payload),
+    [],
+  );
+  const resendSignupOtp = useCallback((payload) => authApi.resendSignupOtp(payload), []);
+
+  const completeVerifiedSignup = useCallback(
+    async ({ sessionId, password, recoveryPassphrase }) => {
+      const authClient = requireAuthClient();
+      const completed = await authApi.completeVerifiedSignup({ sessionId, password });
+      if (!completed?.customToken || !completed?.uid) {
+        throw new Error('Could not establish authenticated session');
+      }
+
+      const credential = await signInWithCustomToken(authClient, completed.customToken);
+      const { publicKey, encryptedPrivateKey } = await keyManagerRef.current.initializeIdentity(
+        credential.user.uid,
+        recoveryPassphrase,
+      );
+
+      const synced = await authApi.syncUser({ publicKey, encryptedPrivateKey });
+      setUser({
+        ...credential.user,
+        ...synced,
+        uid: credential.user.uid,
+        firebaseUID: synced.firebaseUID || credential.user.uid,
+      });
+      setRecoveryStatus('ready');
+      return credential.user;
+    },
+    [],
   );
 
   const changePassword = useCallback(async (oldPassword, newPassword, confirmPassword) => {
@@ -203,7 +308,41 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
-  const searchUsers = useCallback((q) => userApi.searchByChatId(q).catch(() => []), []);
+  const searchUsers = useCallback(
+    (qOrParams) => userApi.searchByChatId(qOrParams).catch(() => []),
+    [],
+  );
+  const refreshUserProfile = useCallback(async () => {
+    try {
+      const fresh = await authApi.getMe();
+      setUser((prev) => (prev ? { ...prev, ...fresh } : fresh));
+      return fresh;
+    } catch {
+      return null;
+    }
+  }, []);
+  const checkChatIdAvailability = useCallback((chatId) => chatIdApi.checkAvailability(chatId), []);
+  const changeChatId = useCallback(async (newChatId) => {
+    const res = await chatIdApi.changeChatId(newChatId);
+    setUser((prev) => (prev ? { ...prev, ...res } : prev));
+    return res;
+  }, []);
+  const getPrivacySettings = useCallback(() => privacyApi.getPrivacy(), []);
+  const updatePrivacySettings = useCallback(async (updates) => {
+    const res = await privacyApi.updatePrivacy(updates);
+    setUser((prev) => (prev ? { ...prev, ...res } : prev));
+    return res;
+  }, []);
+  const listBlockedUsers = useCallback(() => privacyApi.listBlocked(), []);
+  const blockUser = useCallback((payload) => privacyApi.blockUser(payload), []);
+  const unblockUser = useCallback((targetUid) => privacyApi.unblockUser(targetUid), []);
+  const startDirectConversation = useCallback((payload) => conversationApi.startDirect(payload), []);
+  const listMessageRequests = useCallback((params) => messageRequestApi.listRequests(params), []);
+  const sendMessageRequest = useCallback((payload) => messageRequestApi.sendRequest(payload), []);
+  const respondMessageRequest = useCallback(
+    (requestId, action) => messageRequestApi.respond(requestId, action),
+    [],
+  );
   const getContacts = useCallback(() => userApi.getContacts().catch(() => []), []);
   const addContact = useCallback(
     (contact) => userApi.addContact(contact).then(() => true).catch(() => false),
@@ -260,11 +399,28 @@ export const AuthProvider = ({ children }) => {
       loading,
       recoveryStatus,
       signupWithE2EE,
+      requestSignupOtps,
+      verifySignupEmailOtp,
+      verifySignupMobileOtp,
+      resendSignupOtp,
+      completeVerifiedSignup,
       login,
       logout,
       recoverAccount,
       updateProfile,
       uploadProfilePicture,
+      refreshUserProfile,
+      checkChatIdAvailability,
+      changeChatId,
+      getPrivacySettings,
+      updatePrivacySettings,
+      listBlockedUsers,
+      blockUser,
+      unblockUser,
+      startDirectConversation,
+      listMessageRequests,
+      sendMessageRequest,
+      respondMessageRequest,
       searchUsers,
       getContacts,
       addContact,
@@ -289,11 +445,28 @@ export const AuthProvider = ({ children }) => {
       loading,
       recoveryStatus,
       signupWithE2EE,
+      requestSignupOtps,
+      verifySignupEmailOtp,
+      verifySignupMobileOtp,
+      resendSignupOtp,
+      completeVerifiedSignup,
       login,
       logout,
       recoverAccount,
       updateProfile,
       uploadProfilePicture,
+      refreshUserProfile,
+      checkChatIdAvailability,
+      changeChatId,
+      getPrivacySettings,
+      updatePrivacySettings,
+      listBlockedUsers,
+      blockUser,
+      unblockUser,
+      startDirectConversation,
+      listMessageRequests,
+      sendMessageRequest,
+      respondMessageRequest,
       searchUsers,
       getContacts,
       addContact,

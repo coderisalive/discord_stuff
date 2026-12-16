@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 const AddMemberModal = ({ group, onClose, onSuccess }) => {
-  const { searchUsers, addGroupMember } = useAuth();
+  const { addGroupMember } = useAuth();
   const [emailInput, setEmailInput] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
@@ -16,32 +16,22 @@ const AddMemberModal = ({ group, onClose, onSuccess }) => {
     setIsSearching(true);
     setSearchError('');
     setSearchSuccess('');
-    
+
     try {
-      const results = await searchUsers(emailInput.trim());
-      if (results && results.length > 0) {
-        const foundUser = results[0];
-        const newMemberUid = foundUser.firebaseUID || foundUser.uid || foundUser.id;
-        
-        if (newMemberUid) {
-          const res = await addGroupMember(group.id, newMemberUid);
-          if (res) {
-            setSearchSuccess(`Successfully added ${foundUser.name || foundUser.email} to the group!`);
-            setEmailInput('');
-            if (onSuccess) onSuccess(); // Signal the parent to maybe close or refresh
-            setTimeout(() => {
-              onClose();
-            }, 1000);
-          } else {
-            setSearchError('Failed to add member to the group.');
-          }
-        }
+      const res = await addGroupMember(group.id, { chatId: emailInput.trim() });
+      if (res) {
+        const addedName = res.addedUser?.name || emailInput.trim();
+        setSearchSuccess(`Successfully added ${addedName} to the group!`);
+        setEmailInput('');
+        if (onSuccess) onSuccess();
+        setTimeout(() => {
+          onClose();
+        }, 900);
       } else {
-        setSearchError('User not found. They might not be registered.');
+        setSearchError('Could not add user. Verify the Chat ID and privacy settings.');
       }
     } catch (err) {
-      console.error('Email search error:', err);
-      setSearchError('Error searching for user.');
+      setSearchError(err?.message || 'Error adding member.');
     } finally {
       setIsSearching(false);
     }

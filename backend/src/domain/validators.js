@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { isValidPhone } = require('./chatId');
 
 const nonEmptyUid = z.string().trim().min(1).max(128);
 const optionalUrl = z.string().url().max(2048).nullable().optional();
@@ -15,6 +16,19 @@ const encryptedKeyBackupSchema = z
 const syncUserSchema = z.object({
   publicKey: z.string().min(1).max(2048).nullable().optional(),
   encryptedPrivateKey: encryptedKeyBackupSchema,
+  fullName: z.string().trim().min(1).max(80).optional(),
+  name: z.string().trim().min(1).max(80).optional(),
+  mobileNumber: z
+    .string()
+    .trim()
+    .max(24)
+    .optional()
+    .refine((val) => !val || isValidPhone(val), {
+      message: 'Mobile number must include country code (e.g. +14155552671)',
+    }),
+  profilePicture: optionalUrl,
+  avatar: optionalUrl,
+  avatarFileId: z.string().trim().min(1).max(256).optional(),
 });
 
 const updateProfileSchema = z
@@ -84,10 +98,15 @@ const createGroupSchema = z.object({
   keyMap: z.record(z.string(), wrappedKeySchema).optional(),
 });
 
-const addGroupMemberSchema = z.object({
-  newMemberUid: nonEmptyUid,
-  wrappedKey: wrappedKeySchema.nullable().optional(),
-});
+const addGroupMemberSchema = z
+  .object({
+    newMemberUid: nonEmptyUid.optional(),
+    chatId: z.string().trim().min(2).max(40).optional(),
+    wrappedKey: wrappedKeySchema.nullable().optional(),
+  })
+  .refine((d) => Boolean(d.newMemberUid || d.chatId), {
+    message: 'Member UID or Chat ID is required',
+  });
 
 const messageContentBase = {
   clientMessageId: z.string().trim().min(1).max(128).optional(),

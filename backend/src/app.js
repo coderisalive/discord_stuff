@@ -13,6 +13,8 @@ const {
 const { createImagekitStorage } = require('./infrastructure/imagekitStorage');
 const { createLocalMovieStorage } = require('./infrastructure/movieStorage');
 const { createMediaProbe } = require('./infrastructure/mediaProbe');
+const { createBrevoClient } = require('./infrastructure/brevoClient');
+const { createDiotpClient } = require('./infrastructure/diotpClient');
 const { createUserRepository } = require('./repositories/userRepository');
 const { createChatRepository } = require('./repositories/chatRepository');
 const { createGroupRepository } = require('./repositories/groupRepository');
@@ -20,7 +22,15 @@ const { createUploadRepository } = require('./repositories/uploadRepository');
 const { createGameRepository } = require('./repositories/gameRepository');
 const { createMovieRepository } = require('./repositories/movieRepository');
 const { createWatchPartyRepository } = require('./repositories/watchPartyRepository');
+const { createMessageRequestRepository } = require('./repositories/messageRequestRepository');
+const { createBlockedUserRepository } = require('./repositories/blockedUserRepository');
+const { createPendingSignupRepository } = require('./repositories/pendingSignupRepository');
 const { createAuthService } = require('./services/authService');
+const { createSignupOtpService } = require('./services/signupOtpService');
+const { createChatIdService } = require('./services/chatIdService');
+const { createPrivacyService } = require('./services/privacyService');
+const { createDiscoveryService } = require('./services/discoveryService');
+const { createMessageRequestService } = require('./services/messageRequestService');
 const { createUserService } = require('./services/userService');
 const { createChatService } = require('./services/chatService');
 const { createGroupService } = require('./services/groupService');
@@ -48,6 +58,8 @@ const {
   createWatchPartyController,
   createChunkUploadMiddleware,
 } = require('./http/controllers/watchPartyController');
+const { createPrivacyController } = require('./http/controllers/privacyController');
+const { createMessageRequestController } = require('./http/controllers/messageRequestController');
 const { createApiRouter } = require('./http/routes');
 const { NotFoundError } = require('./domain/errors');
 
@@ -78,9 +90,30 @@ const createApp = (overrides = {}) => {
   const mediaProbe =
     overrides.mediaProbe ||
     createMediaProbe({ ffprobePath: config.FFPROBE_PATH || 'ffprobe', logger });
+  const brevoClient =
+    overrides.brevoClient ||
+    createBrevoClient({
+      apiKey: config.BREVO_API_KEY,
+      senderEmail: config.BREVO_SENDER_EMAIL,
+      senderName: config.BREVO_SENDER_NAME,
+      smsSender: config.BREVO_SMS_SENDER,
+      httpClient: overrides.httpClient || axios,
+      logger,
+    });
+  const diotpClient =
+    overrides.diotpClient ||
+    createDiotpClient({
+      apiKey: config.DIOTP_API_KEY,
+      baseUrl: config.DIOTP_BASE_URL,
+      httpClient: overrides.httpClient || axios,
+      logger,
+    });
 
   const repositories = overrides.repositories || {
-    userRepository: createUserRepository({ getFirestore: firebase.getFirestore }),
+    userRepository: createUserRepository({
+      getFirestore: firebase.getFirestore,
+      admin: firebase.admin,
+    }),
     chatRepository: createChatRepository({
       getFirestore: firebase.getFirestore,
       admin: firebase.admin,
@@ -93,7 +126,45 @@ const createApp = (overrides = {}) => {
     gameRepository: createGameRepository({ getFirestore: firebase.getFirestore }),
     movieRepository: createMovieRepository({ getFirestore: firebase.getFirestore }),
     watchPartyRepository: createWatchPartyRepository({ getFirestore: firebase.getFirestore }),
+    messageRequestRepository: createMessageRequestRepository({ getFirestore: firebase.getFirestore }),
+    blockedUserRepository: createBlockedUserRepository({ getFirestore: firebase.getFirestore }),
+    pendingSignupRepository: createPendingSignupRepository({
+      getFirestore: firebase.getFirestore,
+      admin: firebase.admin,
+    }),
   };
+
+  const lookupSecret = config.MOVIE_DOWNLOAD_SECRET || 'bitchathub-lookup-salt';
+  const chatIdService =
+    overrides.services?.chatIdService ||
+    createChatIdService({
+      userRepository: repositories.userRepository,
+      lookupSecret,
+    });
+  const privacyService =
+    overrides.services?.privacyService ||
+    createPrivacyService({
+      userRepository: repositories.userRepository,
+      blockedUserRepository: repositories.blockedUserRepository,
+      messageRequestRepository: repositories.messageRequestRepository,
+      chatIdService,
+    });
+  const discoveryService =
+    overrides.services?.discoveryService ||
+    createDiscoveryService({
+      userRepository: repositories.userRepository,
+      blockedUserRepository: repositories.blockedUserRepository,
+      messageRequestRepository: repositories.messageRequestRepository,
+      lookupSecret,
+    });
+  const messageRequestService =
+    overrides.services?.messageRequestService ||
+    createMessageRequestService({
+      userRepository: repositories.userRepository,
+      messageRequestRepository: repositories.messageRequestRepository,
+      blockedUserRepository: repositories.blockedUserRepository,
+      privacyService,
+    });
 
   const watchPartyService =
     overrides.services?.watchPartyService ||
@@ -124,25 +195,48 @@ const createApp = (overrides = {}) => {
     overrides.services?.screenShareService ||
     createScreenShareService({ userRepository: repositories.userRepository });
 
+  const signupOtpService =
+    overrides.services?.signupOtpService ||
+    createSignupOtpService({
+      pendingSignupRepository: repositories.pendingSignupRepository,
+      userRepository: repositories.userRepository,
+      chatIdService,
+      brevoClient,
+      diotpClient,
+      getAuth: firebase.getAuth,
+      otpSecret: lookupSecret,
+      otpTtlMs: config.OTP_TTL_MS,
+      otpCooldownMs: config.OTP_COOLDOWN_MS,
+      otpMaxAttempts: config.OTP_MAX_ATTEMPTS,
+      logger,
+    });
+
   const services = overrides.services || {
     authService: createAuthService({
       userRepository: repositories.userRepository,
+      chatIdService,
       getAuth: firebase.getAuth,
       httpClient: overrides.httpClient || axios,
       firebaseApiKey: config.FIREBASE_API_KEY,
     }),
+    signupOtpService,
     userService: createUserService({
       userRepository: repositories.userRepository,
+      discoveryService,
+      chatIdService,
+      blockedUserRepository: repositories.blockedUserRepository,
       mediaStorage,
       logger,
     }),
     chatService: createChatService({
       chatRepository: repositories.chatRepository,
       userRepository: repositories.userRepository,
+      privacyService,
     }),
     groupService: createGroupService({
       groupRepository: repositories.groupRepository,
       userRepository: repositories.userRepository,
+      privacyService,
     }),
     uploadService: createUploadService({
       mediaStorage,
@@ -154,6 +248,10 @@ const createApp = (overrides = {}) => {
       gameRepository: repositories.gameRepository,
       ttlMs: config.GAME_TTL_MS,
     }),
+    chatIdService,
+    privacyService,
+    discoveryService,
+    messageRequestService,
     watchPartyService,
     movieUploadService,
     screenShareService,
@@ -166,8 +264,26 @@ const createApp = (overrides = {}) => {
   const getRealtimeEmitter = () => realtimeEmitter;
 
   const controllers = {
-    auth: createAuthController({ authService: services.authService }),
-    user: createUserController({ userService: services.userService }),
+    auth: createAuthController({
+      authService: services.authService,
+      signupOtpService: services.signupOtpService || signupOtpService,
+    }),
+    user: createUserController({
+      userService: services.userService,
+      discoveryService: services.discoveryService,
+    }),
+    privacy: services.privacyService && services.chatIdService
+      ? createPrivacyController({
+          chatIdService: services.chatIdService,
+          privacyService: services.privacyService,
+        })
+      : null,
+    messageRequest: services.messageRequestService
+      ? createMessageRequestController({
+          messageRequestService: services.messageRequestService,
+          getRealtimeEmitter,
+        })
+      : null,
     chat: createChatController({
       chatService: services.chatService,
       getRealtimeEmitter,
@@ -211,7 +327,7 @@ const createApp = (overrides = {}) => {
   app.get('/', (req, res) => {
     res.status(200).json({
       success: true,
-      data: { service: 'BIT CHATHUB API', version: 'v1', status: 'live' },
+      data: { service: 'FreindsFlow API', version: 'v1', status: 'live' },
     });
   });
 

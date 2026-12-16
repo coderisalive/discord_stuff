@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import toast from 'react-hot-toast';
+import ChatIdSettingsSection from './ChatIdSettingsSection';
 
 const ProfileDrawer = ({
   user,
@@ -9,6 +10,9 @@ const ProfileDrawer = ({
   onUpdateProfile,
   onUploadAvatar,
   onChangePassword,
+  onCheckChatIdAvailability,
+  onChangeChatId,
+  onOpenPrivacy,
 }) => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [newName, setNewName] = useState(user?.name || '');
@@ -150,40 +154,54 @@ const ProfileDrawer = ({
               </>
             )}
           </div>
-          <p className="info-desc">This name will be visible to your BIT CHATHUB contacts.</p>
+          <p className="info-desc">This name will be visible to your FreindsFlow contacts.</p>
         </div>
 
+        <ChatIdSettingsSection
+          user={user}
+          checkChatIdAvailability={onCheckChatIdAvailability}
+          changeChatId={onChangeChatId}
+        />
+
         <div className="profile-info-section">
-          <label>Chat ID</label>
-          <div className="info-val" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ color: 'var(--accent)', fontWeight: 'bold' }}>
-              {user?.chatId || 'Generating...'}
+          <div className="privacy-section-head">
+            <label>Account Visibility</label>
+            <span className={`visibility-pill ${user?.accountVisibility === 'private' ? 'private' : 'public'}`}>
+              {user?.accountVisibility === 'private' ? 'Private' : 'Public'}
             </span>
+          </div>
+          <p className="info-desc" style={{ marginTop: 0, marginBottom: '10px' }}>
+            {user?.accountVisibility === 'private'
+              ? 'Only people with your exact ChatID or name and ChatID can find you.'
+              : 'Anyone can discover your account via enabled search methods.'}
+          </p>
+          {onOpenPrivacy && (
             <button
               type="button"
-              className="icon-btn"
-              title="Copy Chat ID"
-              onClick={() => {
-                if (user?.chatId) {
-                  navigator.clipboard.writeText(user.chatId);
-                  toast.success('Chat ID copied!');
-                }
-              }}
+              className="btn-secondary"
+              style={{ width: '100%' }}
+              onClick={onOpenPrivacy}
             >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z" />
-              </svg>
+              Manage Privacy &amp; Discovery
             </button>
-          </div>
-          <p className="info-desc">Share this ID with others so they can find you on BIT CHATHUB.</p>
+          )}
         </div>
 
         <div className="profile-info-section">
-          <label>Email / Account</label>
+          <label>Email</label>
           <div className="info-val">
             <span>{user?.email || 'No email provided'}</span>
           </div>
         </div>
+
+        {user?.mobileNumber && (
+          <div className="profile-info-section">
+            <label>Mobile Number</label>
+            <div className="info-val">
+              <span className="mono-text">{user.mobileNumber}</span>
+            </div>
+          </div>
+        )}
 
         <div className="profile-info-section">
           <div

@@ -2,7 +2,7 @@ const { buildDirectChatId, isDirectChatParticipant } = require('../domain/chatId
 const { formatLastMessagePreview } = require('../domain/messagePreview');
 const { ForbiddenError, NotFoundError, ValidationError } = require('../domain/errors');
 
-const createChatService = ({ chatRepository, userRepository }) => {
+const createChatService = ({ chatRepository, userRepository, privacyService }) => {
   const assertParticipant = (chatId, uid) => {
     if (!isDirectChatParticipant(chatId, uid)) {
       throw new ForbiddenError('You are not a participant of this chat');
@@ -35,6 +35,10 @@ const createChatService = ({ chatRepository, userRepository }) => {
       const targetProfile = userMap.get(targetUid);
       if (!targetProfile) {
         throw new NotFoundError('Recipient user not found');
+      }
+
+      if (privacyService) {
+        await privacyService.canUsersInteract(senderUid, targetUid, { targetUser: targetProfile });
       }
 
       const chatId = buildDirectChatId(senderUid, targetUid);
