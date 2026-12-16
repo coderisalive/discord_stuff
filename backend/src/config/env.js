@@ -15,6 +15,12 @@ const DEFAULT_CORS_PATTERNS = [
   '^https://freindsflow-.*\\.vercel\\.app$',
   '^https://freindsflow\\.onrender\\.com$',
   '^https://bit-chathub\\.vercel\\.app$',
+  '^https://friendsflow\\.vercel\\.app$',
+  '^https://friendsflow-.*\\.vercel\\.app$',
+  '^https://friendsflow\\.onrender\\.com$',
+  '^https://freindsflow\\.vercel\\.app$',
+  '^https://freindsflow-.*\\.vercel\\.app$',
+  '^https://freindsflow\\.onrender\\.com$',
   '^https://bit-chathub-.*\\.vercel\\.app$',
   '^https://bit-chathub\\.onrender\\.com$',
 ];
