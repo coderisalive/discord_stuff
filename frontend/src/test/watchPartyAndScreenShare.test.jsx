@@ -224,11 +224,24 @@ describe('Watch Party & Screen Sharing frontend unit and component tests', () =>
   it('handles ScreenShareModal WebRTC permission denial and offer/stop flow', async () => {
     const socket = createMockSocket();
 
-    // Mock RTCPeerConnection
+    // Mock RTCPeerConnection enforcing WebRTC's real duplicate-track InvalidAccessError
+    const senders = [];
     const fakePc = {
-      addTrack: vi.fn(),
-      removeTrack: vi.fn(),
-      getSenders: vi.fn(() => []),
+      addTrack: vi.fn((track) => {
+        if (senders.some((s) => s.track === track)) {
+          const err = new Error('A sender already exists for the track');
+          err.name = 'InvalidAccessError';
+          throw err;
+        }
+        const sender = { track };
+        senders.push(sender);
+        return sender;
+      }),
+      removeTrack: vi.fn((sender) => {
+        const idx = senders.indexOf(sender);
+        if (idx >= 0) senders.splice(idx, 1);
+      }),
+      getSenders: vi.fn(() => senders),
       createDataChannel: vi.fn(() => ({ close: vi.fn() })),
       createOffer: vi.fn(async () => ({ type: 'offer', sdp: 'v=0' })),
       createAnswer: vi.fn(async () => ({ type: 'answer', sdp: 'v=0' })),
@@ -236,6 +249,7 @@ describe('Watch Party & Screen Sharing frontend unit and component tests', () =>
       setRemoteDescription: vi.fn(async () => {}),
       addIceCandidate: vi.fn(async () => {}),
       close: vi.fn(),
+      remoteDescription: null,
     };
     globalThis.RTCPeerConnection = vi.fn(function MockPC() {
       return fakePc;

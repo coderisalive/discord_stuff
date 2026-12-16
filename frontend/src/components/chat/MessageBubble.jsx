@@ -200,7 +200,7 @@ const MessageBubble = ({
             </span>
             <div className="game-invite-info">
               <p className="game-invite-title">Live Screen Share</p>
-              <p className="game-invite-desc">Join live screen and audio stream</p>
+              <p className="game-invite-desc">Tap View Screen Share to watch live</p>
             </div>
           </div>
           {onJoinScreenShare && (
@@ -209,7 +209,7 @@ const MessageBubble = ({
               className="game-join-btn"
               onClick={() => onJoinScreenShare(m.roomId)}
             >
-              Join Screen Share
+              View Screen Share
             </button>
           )}
         </div>

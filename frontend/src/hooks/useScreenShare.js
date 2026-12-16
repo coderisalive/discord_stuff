@@ -2,6 +2,12 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { env } from '../config/env';
 
+const serializeSessionDescription = (desc) =>
+  desc ? { type: desc.type, sdp: desc.sdp } : desc;
+
+const serializeIceCandidate = (cand) =>
+  cand && typeof cand.toJSON === 'function' ? cand.toJSON() : cand;
+
 /**
  * Manages Discord-style 1:1 WebRTC live screen sharing (screen/window/tab + system/tab audio
  * + microphone + webcam), RTCDataChannel control messages, ICE restart, and stats quality.
@@ -25,6 +31,8 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
   const micStreamRef = useRef(null);
   const camStreamRef = useRef(null);
   const remotePeerUidRef = useRef(null);
+  const offeredPeerRef = useRef(null);
+  const pendingCandidatesRef = useRef([]);
 
   const getRemotePeerUid = useCallback(
     (list) => {
@@ -35,7 +43,28 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
     [participants, currentUid],
   );
 
+  const attachTracksSafely = useCallback((pc, stream) => {
+    if (!pc || !stream) return;
+    const existingSenders = typeof pc.getSenders === 'function' ? pc.getSenders() : [];
+    stream.getTracks().forEach((track) => {
+      if (!existingSenders.some((sender) => sender.track === track)) {
+        pc.addTrack(track, stream);
+      }
+    });
+  }, []);
+
+  const flushPendingCandidates = useCallback(async (pc) => {
+    if (!pc || !pc.remoteDescription || pendingCandidatesRef.current.length === 0) return;
+    const queued = [...pendingCandidatesRef.current];
+    pendingCandidatesRef.current = [];
+    for (const candidate of queued) {
+      await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+    }
+  }, []);
+
   const cleanupPeer = useCallback(() => {
+    pendingCandidatesRef.current = [];
+    offeredPeerRef.current = null;
     if (dataChannelRef.current) {
       dataChannelRef.current.close();
       dataChannelRef.current = null;
@@ -69,11 +98,16 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
 
   const ensurePeerConnection = useCallback(
     (targetUid) => {
-      if (pcRef.current) return pcRef.current;
+      if (targetUid) remotePeerUidRef.current = targetUid;
+      if (pcRef.current) {
+        [screenStreamRef.current, micStreamRef.current, camStreamRef.current]
+          .filter(Boolean)
+          .forEach((s) => attachTracksSafely(pcRef.current, s));
+        return pcRef.current;
+      }
 
       const pc = new RTCPeerConnection({ iceServers: env.iceServers });
       pcRef.current = pc;
-      if (targetUid) remotePeerUidRef.current = targetUid;
 
       const channel = pc.createDataChannel('control', { ordered: true });
       dataChannelRef.current = channel;
@@ -86,7 +120,9 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
       pc.ontrack = (ev) => {
         const stream = ev.streams?.[0];
         if (stream) {
-          setRemoteStream(stream);
+          setRemoteStream(
+            typeof MediaStream !== 'undefined' ? new MediaStream(stream.getTracks()) : stream,
+          );
         } else if (ev.track && inboundStream) {
           inboundStream.addTrack(ev.track);
           setRemoteStream(new MediaStream(inboundStream.getTracks()));
@@ -99,7 +135,7 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
           socket.emit('screen:ice-candidate', {
             roomId,
             to: peerUid,
-            candidate: ev.candidate,
+            candidate: serializeIceCandidate(ev.candidate),
           });
         }
       };
@@ -114,7 +150,7 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
             socket.emit('screen:offer', {
               roomId,
               to: remotePeerUidRef.current,
-              offer,
+              offer: serializeSessionDescription(offer),
               iceRestart: true,
             });
           } catch {
@@ -123,16 +159,14 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
         }
       };
 
-      // Attach any already-captured local tracks
+      // Attach any already-captured local tracks once without duplicate senders
       [screenStreamRef.current, micStreamRef.current, camStreamRef.current]
         .filter(Boolean)
-        .forEach((s) => {
-          s.getTracks().forEach((track) => pc.addTrack(track, s));
-        });
+        .forEach((s) => attachTracksSafely(pc, s));
 
       return pc;
     },
-    [socket, roomId],
+    [socket, roomId, attachTracksSafely],
   );
 
   const sendOfferToPeer = useCallback(
@@ -141,7 +175,13 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
       const pc = ensurePeerConnection(peerUid);
       const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
       await pc.setLocalDescription(offer);
-      socket.emit('screen:offer', { roomId, to: peerUid, offer, iceRestart });
+      offeredPeerRef.current = peerUid;
+      socket.emit('screen:offer', {
+        roomId,
+        to: peerUid,
+        offer: serializeSessionDescription(offer),
+        iceRestart,
+      });
     },
     [socket, roomId, ensurePeerConnection],
   );
@@ -158,10 +198,12 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
       const peer = (state.participants || []).find((p) => p.uid !== currentUid);
       if (peer) {
         remotePeerUidRef.current = peer.uid;
-        const hasActiveLocal =
-          screenStreamRef.current || micStreamRef.current || camStreamRef.current;
-        if (hasActiveLocal && !pcRef.current) {
-          void sendOfferToPeer(peer.uid);
+        const hasActiveLocal = Boolean(
+          screenStreamRef.current || micStreamRef.current || camStreamRef.current,
+        );
+        // Send an offer even if pcRef was created before the second participant joined
+        if (hasActiveLocal && offeredPeerRef.current !== peer.uid) {
+          void sendOfferToPeer(peer.uid, { iceRestart: Boolean(pcRef.current) });
         }
       }
     };
@@ -170,23 +212,36 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
       try {
         const pc = ensurePeerConnection(from);
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        await flushPendingCandidates(pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        socket.emit('screen:answer', { roomId, to: from, answer });
+        offeredPeerRef.current = from;
+        socket.emit('screen:answer', {
+          roomId,
+          to: from,
+          answer: serializeSessionDescription(answer),
+        });
       } catch (err) {
         setError(err?.message || 'Failed to accept screen share offer');
       }
     };
 
     const onAnswer = async ({ answer }) => {
-      if (pcRef.current) {
+      if (!pcRef.current) return;
+      try {
         await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+        await flushPendingCandidates(pcRef.current);
+      } catch (err) {
+        setError(err?.message || 'Failed to finalize screen share connection');
       }
     };
 
     const onIceCandidate = async ({ candidate }) => {
-      if (pcRef.current && candidate) {
+      if (!candidate) return;
+      if (pcRef.current && pcRef.current.remoteDescription) {
         await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+      } else {
+        pendingCandidatesRef.current.push(candidate);
       }
     };
 
@@ -196,6 +251,7 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
     };
 
     const onParticipantLeft = () => {
+      remotePeerUidRef.current = null;
       cleanupPeer();
     };
 
@@ -220,7 +276,15 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
       socket.off('screen:participant-left', onParticipantLeft);
       socket.off('screen:error', onError);
     };
-  }, [socket, roomId, currentUid, ensurePeerConnection, cleanupPeer, sendOfferToPeer]);
+  }, [
+    socket,
+    roomId,
+    currentUid,
+    ensurePeerConnection,
+    cleanupPeer,
+    sendOfferToPeer,
+    flushPendingCandidates,
+  ]);
 
   // Monitor WebRTC connection quality via getStats()
   useEffect(() => {
@@ -268,12 +332,12 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
 
   const startScreenSharing = useCallback(async () => {
     setError(null);
-    if (!navigator.mediaDevices?.getDisplayMedia) {
-      const msg = 'Screen sharing is not supported in this browser.';
-      setError(msg);
-      toast.error(msg);
-      return;
-    }
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        const msg = 'Screen sharing is not supported in this browser.';
+        setError(msg);
+        toast.error(msg);
+        return false;
+      }
 
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -297,8 +361,7 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
       }
 
       const peerUid = getRemotePeerUid();
-      const pc = ensurePeerConnection(peerUid);
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      ensurePeerConnection(peerUid);
 
       socket?.emit('screen:participant-update', {
         roomId,
@@ -309,6 +372,7 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
       if (peerUid) {
         await sendOfferToPeer(peerUid);
       }
+      return true;
     } catch (err) {
       const denied = err?.name === 'NotAllowedError';
       const msg = denied
@@ -316,6 +380,7 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
         : err?.message || 'Could not start screen sharing';
       setError(msg);
       toast.error(msg);
+      return false;
     }
   }, [getRemotePeerUid, ensurePeerConnection, sendOfferToPeer, socket, roomId, stopScreenSharing]);
 
@@ -324,11 +389,9 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
       if (!micStreamRef.current) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         micStreamRef.current = stream;
-        const track = stream.getAudioTracks()[0];
         const peerUid = getRemotePeerUid();
         if (pcRef.current || peerUid) {
-          const pc = ensurePeerConnection(peerUid);
-          pc.addTrack(track, stream);
+          ensurePeerConnection(peerUid);
           if (peerUid) await sendOfferToPeer(peerUid);
         }
         setIsMicMuted(false);
@@ -357,8 +420,7 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
         setIsCameraOn(true);
         const peerUid = getRemotePeerUid();
         if (pcRef.current || peerUid) {
-          const pc = ensurePeerConnection(peerUid);
-          stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+          ensurePeerConnection(peerUid);
           if (peerUid) await sendOfferToPeer(peerUid);
         }
         socket?.emit('screen:participant-update', { roomId, cameraOn: true });
@@ -394,6 +456,7 @@ export const useScreenShare = ({ socket, roomId, currentUid }) => {
   const leaveSession = useCallback(() => {
     stopAllLocalMedia();
     cleanupPeer();
+    remotePeerUidRef.current = null;
     if (socket && roomId) {
       socket.emit('screen:leave', { roomId });
     }
