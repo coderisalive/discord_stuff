@@ -32,12 +32,13 @@ export const authApi = {
 };
 
 export const userApi = {
-  searchByChatId: (queryOrParams) => {
+  searchByChatId: (queryOrParams, options = {}) => {
     const params =
       typeof queryOrParams === 'string' ? { q: queryOrParams } : queryOrParams || {};
-    return request(apiClient.get('/users/search', { params }));
+    return request(apiClient.get('/users/search', { params, signal: options.signal }));
   },
-  searchUsers: (params) => request(apiClient.get('/users/search', { params })),
+  searchUsers: (params, options = {}) =>
+    request(apiClient.get('/users/search', { params, signal: options.signal })),
   updateProfile: (updates) => request(apiClient.put('/users/profile', updates)),
   getContacts: () => request(apiClient.get('/users/contacts')),
   addContact: (contact) => request(apiClient.post('/users/contacts', { contact })),

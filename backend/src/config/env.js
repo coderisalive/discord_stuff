@@ -33,6 +33,7 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  SEARCH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
   UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
   GAME_TTL_MS: z.coerce.number().int().positive().default(2 * 60 * 60 * 1000),
   MOVIE_STORAGE_DIR: z.preprocess(

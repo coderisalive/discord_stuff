@@ -33,7 +33,7 @@ const createApiRouter = ({
     createUserRoutes({
       userController: controllers.user,
       protect,
-      searchLimiter: limiters.authLimiter,
+      searchLimiter: limiters.searchLimiter || limiters.apiLimiter,
     }),
   );
   if (controllers.privacy) {

@@ -21,6 +21,7 @@ const NewChatDrawer = ({
   const [nameFilter, setNameFilter] = useState('');
   const [chatIdFilter, setChatIdFilter] = useState('');
   const [searchResults, setSearchResults] = useState([]);
+  const [searchError, setSearchError] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
 
@@ -32,25 +33,46 @@ const NewChatDrawer = ({
     const trimmed = searchQuery.trim();
     const hasCombo = mode === 'nameChatId' && nameFilter.trim() && chatIdFilter.trim();
     if (!hasCombo && trimmed.length < 2) {
+      setSearchResults([]);
+      setHasSearched(false);
+      setSearchError('');
       return undefined;
     }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setIsSearching(true);
+      setSearchError('');
       try {
         const params =
           mode === 'nameChatId'
             ? { mode, name: nameFilter.trim(), chatId: chatIdFilter.trim() }
             : { q: trimmed, mode };
-        const results = await searchUsers(params);
-        setSearchResults(Array.isArray(results) ? results : []);
-        setHasSearched(true);
+        const results = await searchUsers(params, { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setSearchResults(Array.isArray(results) ? results : []);
+          setHasSearched(true);
+        }
+      } catch (err) {
+        if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+          return;
+        }
+        if (err?.status === 429) {
+          setSearchError('Too many search requests. Please wait a few seconds and try again.');
+        } else {
+          setSearchError(err?.message || 'Unable to search users right now.');
+        }
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
       }
-    }, 350);
+    }, 380);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [searchQuery, mode, nameFilter, chatIdFilter, searchUsers]);
 
   const handleDirectMessage = async (candidate) => {
@@ -198,7 +220,11 @@ const NewChatDrawer = ({
       )}
 
       <div className="chat-list">
-        {isSearching ? (
+        {searchError ? (
+          <div className="no-chats-msg" style={{ color: 'var(--status-error, #e55353)' }}>
+            {searchError}
+          </div>
+        ) : isSearching ? (
           <div className="no-chats-msg">Searching...</div>
         ) : searchResults.length > 0 ? (
           searchResults.map((u) => {

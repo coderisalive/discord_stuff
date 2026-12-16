@@ -309,7 +309,13 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const searchUsers = useCallback(
-    (qOrParams) => userApi.searchByChatId(qOrParams).catch(() => []),
+    (qOrParams, options) =>
+      userApi.searchByChatId(qOrParams, options).catch((err) => {
+        if (err?.status === 429 || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') {
+          throw err;
+        }
+        return [];
+      }),
     [],
   );
   const refreshUserProfile = useCallback(async () => {
