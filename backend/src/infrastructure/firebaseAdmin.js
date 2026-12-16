@@ -1,3 +1,4 @@
+const fs = require('fs');
 const admin = require('firebase-admin');
 const { env } = require('../config/env');
 const { logger } = require('./logger');
@@ -17,15 +18,22 @@ const loadServiceAccount = () => {
     ) {
       rawJson = rawJson.substring(1, rawJson.length - 1);
     }
+    if (!rawJson.startsWith('{') && fs.existsSync(rawJson)) {
+      return JSON.parse(fs.readFileSync(rawJson, 'utf8'));
+    }
     return JSON.parse(rawJson);
   }
 
-  try {
-    // Optional local file fallback outside source control
-    return require('../../firebase-service-account.json');
-  } catch {
-    return null;
+  for (const candidatePath of [
+    require('path').resolve(__dirname, '../../firebase-service-account.json'),
+    '/etc/secrets/firebase-service-account.json',
+  ]) {
+    if (fs.existsSync(candidatePath)) {
+      return JSON.parse(fs.readFileSync(candidatePath, 'utf8'));
+    }
   }
+
+  return null;
 };
 
 try {
