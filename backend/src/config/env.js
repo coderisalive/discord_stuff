@@ -53,6 +53,8 @@ const envSchema = z.object({
   MOVIE_CHUNK_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
   MOVIE_TTL_MS: z.coerce.number().int().positive().default(24 * 60 * 60 * 1000),
   MOVIE_DOWNLOAD_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  LOOKUP_HMAC_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  OTP_HMAC_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
   FFPROBE_PATH: z.preprocess(emptyToUndefined, z.string().optional()),
   BREVO_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   BREVO_SENDER_EMAIL: z.preprocess(emptyToUndefined, z.string().email().optional()),
@@ -78,10 +80,13 @@ const parseEnv = (rawEnv = process.env) => {
         .filter(Boolean)
     : [];
 
+  const ephemeralSecret = () => crypto.randomBytes(32).toString('hex');
+  const movieDownloadSecret = parsed.MOVIE_DOWNLOAD_SECRET || ephemeralSecret();
   return {
     ...parsed,
-    MOVIE_DOWNLOAD_SECRET:
-      parsed.MOVIE_DOWNLOAD_SECRET || crypto.randomBytes(32).toString('hex'),
+    MOVIE_DOWNLOAD_SECRET: movieDownloadSecret,
+    LOOKUP_HMAC_SECRET: parsed.LOOKUP_HMAC_SECRET || movieDownloadSecret,
+    OTP_HMAC_SECRET: parsed.OTP_HMAC_SECRET || movieDownloadSecret,
     corsAllowedOrigins,
     corsAllowedPatterns: DEFAULT_CORS_PATTERNS.map((pattern) => new RegExp(pattern)),
   };

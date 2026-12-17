@@ -228,4 +228,81 @@ describe('Watch Party & Live Screen Sharing Socket.IO Integration', () => {
     const left = await leftPromise;
     expect(left.uid).toBe('guest1');
   });
+
+  it('enforces scoped screen-share room authorization and active call signaling checks', async () => {
+    const userRepository = {
+      findByUid: async (uid) => ({ uid, name: uid, accountVisibility: 'public' }),
+    };
+    const blockedBetween = new Set(['guest1_host1']);
+    const privacyService = {
+      canUsersInteract: async (a, b) => {
+        const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+        if (blockedBetween.has(key)) throw new Error('Blocked');
+        return { allowed: true };
+      },
+    };
+    const groupRepository = {
+      findById: async (gid) => (gid === 'grp1' ? { id: 'grp1', members: ['host1'] } : null),
+    };
+    const scopedScreenService = createScreenShareService({
+      userRepository,
+      privacyService,
+      groupRepository,
+    });
+
+    await expect(scopedScreenService.joinRoom('guest1', 'ss_host1_other')).rejects.toThrow(
+      /not a participant/i,
+    );
+    await expect(scopedScreenService.joinRoom('guest1', 'ss_guest1_host1')).rejects.toThrow(
+      /Blocked/i,
+    );
+    await expect(scopedScreenService.joinRoom('guest1', 'ss_grp1')).rejects.toThrow(
+      /not authorized/i,
+    );
+
+    const server = http.createServer();
+    const { io } = createSocketServer({
+      httpServer: server,
+      corsOriginCheck: (_origin, cb) => cb(null, true),
+      getAuth: () => ({
+        verifyIdToken: async (token) => {
+          if (token === 'host-token') return { uid: 'host1', name: 'Host' };
+          if (token === 'guest-token') return { uid: 'guest1', name: 'Guest' };
+          throw new Error('Unauthorized');
+        },
+      }),
+      services: {
+        chatService: {},
+        groupService: {},
+        userService: {},
+        gameService: {},
+        privacyService,
+      },
+      repositories: { chatRepository: {}, userRepository },
+    });
+    cleanups.push(() => new Promise((res) => io.close(() => server.close(res))));
+    await new Promise((res) => server.listen(0, '127.0.0.1', res));
+    const { port } = server.address();
+    const url = `http://127.0.0.1:${port}`;
+
+    const host = createClient(url, { auth: { token: 'host-token' }, reconnection: false });
+    const guest = createClient(url, { auth: { token: 'guest-token' }, reconnection: false });
+    cleanups.push(async () => { host.close(); guest.close(); });
+    await Promise.all([
+      new Promise((res) => host.on('connect', res)),
+      new Promise((res) => guest.on('connect', res)),
+    ]);
+
+    // Blocked call_user emits call_error; uninitiated accept_call & webrtc_offer are blocked
+    const callErrPromise = new Promise((res) => host.once('call_error', res));
+    host.emit('call_user', { to: 'guest1', isVideo: true });
+    const callErr = await callErrPromise;
+    expect(callErr.error).toMatch(/unavailable/i);
+
+    let receivedOffer = false;
+    guest.on('webrtc_offer', () => { receivedOffer = true; });
+    host.emit('webrtc_offer', { to: 'guest1', offer: { type: 'offer', sdp: 'fake' } });
+    await new Promise((res) => setTimeout(res, 60));
+    expect(receivedOffer).toBe(false);
+  });
 });

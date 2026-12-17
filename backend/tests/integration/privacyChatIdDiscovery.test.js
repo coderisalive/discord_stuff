@@ -472,5 +472,14 @@ describe('Account Privacy, ChatID One-Time Policy, Discovery & Hybrid Messaging'
         text: 'Blocked msg',
       }),
     ).rejects.toThrow(/unavailable/i);
+
+    // Adding a blocked user as a contact is also rejected (403)
+    const blockedContactRes = await request(env.app)
+      .post('/api/v1/users/contacts')
+      .set('Authorization', 'Bearer t-alice')
+      .send({
+        contact: { firebaseUID: 'eve', name: 'Spoofed Name', avatar: 'https://evil.test/x.png' },
+      });
+    expect(blockedContactRes.status).toBe(403);
   });
 });

@@ -1,4 +1,4 @@
-const { NotFoundError, ValidationError } = require('../domain/errors');
+const { ForbiddenError, NotFoundError, ValidationError } = require('../domain/errors');
 
 const createUserService = ({
   userRepository,
@@ -111,6 +111,13 @@ const createUserService = ({
       const targetUser = await userRepository.findByUid(contactUid);
       if (!targetUser) throw new NotFoundError('Target user not found');
 
+      if (blockedUserRepository) {
+        const blockState = await blockedUserRepository.isBlockedBetween(uid, contactUid);
+        if (blockState.blocked) {
+          throw new ForbiddenError('Cannot add a blocked user as a contact');
+        }
+      }
+
       if (targetUser.accountVisibility === 'private') {
         // Private contacts require accepted request or existing contact entry
         const existing = await userRepository.listContacts(uid);
@@ -123,9 +130,9 @@ const createUserService = ({
       const record = {
         uid: contactUid,
         firebaseUID: contactUid,
-        name: targetUser.fullName || targetUser.name || contactInput.name || 'User',
+        name: targetUser.fullName || targetUser.name || 'User',
         chatId: targetUser.chatId || null,
-        avatar: targetUser.profilePicture || targetUser.avatar || contactInput.avatar || '',
+        avatar: targetUser.profilePicture || targetUser.avatar || '',
         addedAt: Date.now(),
       };
 

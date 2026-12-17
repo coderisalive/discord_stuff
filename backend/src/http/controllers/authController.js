@@ -21,6 +21,11 @@ const createAuthController = ({ authService, signupOtpService }) => ({
     return sendSuccess(res, result);
   },
 
+  loginWithChatId: async (req, res) => {
+    const result = await authService.loginWithChatId(req.body);
+    return sendSuccess(res, result);
+  },
+
   requestSignupOtps: async (req, res) => {
     const result = await signupOtpService.requestSignupOtps(req.body);
     return sendSuccess(res, result, { statusCode: result.partialDelivery ? 207 : 200 });

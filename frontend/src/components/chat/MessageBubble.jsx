@@ -2,6 +2,16 @@ import React from 'react';
 import TicTacToe from '../TicTacToe';
 import NumberGuess from '../NumberGuess';
 
+const isSafeMediaUrl = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl, window.location.origin);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'blob:';
+  } catch {
+    return false;
+  }
+};
+
 const isOnlyEmoji = (str) => {
   if (!str) return false;
   const emojiRegex =
@@ -60,13 +70,13 @@ const MessageBubble = ({
         </div>
       )}
 
-      {m.messageType === 'sticker' && (
+      {m.messageType === 'sticker' && isSafeMediaUrl(m.stickerUrl) && (
         <div className="sticker-display">
           <img src={m.stickerUrl} alt="Sticker" style={{ width: '100%', height: '100%' }} />
         </div>
       )}
 
-      {m.messageType === 'gif' && (
+      {m.messageType === 'gif' && isSafeMediaUrl(m.stickerUrl || m.imageUrl) && (
         <div className="gif-display-container">
           <img src={m.stickerUrl || m.imageUrl} alt="GIF" className="gif-display" />
         </div>
@@ -85,18 +95,18 @@ const MessageBubble = ({
                 <span>View Photo</span>
               </div>
             )
-          ) : (
+          ) : isSafeMediaUrl(m.imageUrl) ? (
             <img
               src={m.imageUrl}
               alt="Shared"
               style={{ maxWidth: '100%', borderRadius: '8px', cursor: 'pointer', display: 'block' }}
               onClick={() => window.open(m.imageUrl, '_blank', 'noopener,noreferrer')}
             />
-          )}
+          ) : null}
         </div>
       )}
 
-      {m.audioUrl && (
+      {m.audioUrl && isSafeMediaUrl(m.audioUrl) && (
         <div className="message-audio-container" style={{ marginBottom: '8px' }}>
           <audio src={m.audioUrl} controls style={{ maxWidth: '240px', height: '36px' }} />
         </div>

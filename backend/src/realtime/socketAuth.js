@@ -20,7 +20,7 @@ const createSocketAuthMiddleware = ({ getAuth, logger }) => {
         return next(new Error('SERVICE_UNAVAILABLE: Auth provider not configured'));
       }
 
-      const decoded = await authClient.verifyIdToken(authToken);
+      const decoded = await authClient.verifyIdToken(authToken, true);
       socket.data.user = {
         uid: decoded.uid,
         email: decoded.email ? decoded.email.toLowerCase() : null,

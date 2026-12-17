@@ -74,24 +74,17 @@ service cloud.firestore {
 
     // --- GROUPS ---
     match /groups/{groupId} {
-      allow create: if isSignedIn() &&
-        request.resource.data.createdBy == request.auth.uid &&
-        request.auth.uid in request.resource.data.members;
-
-      allow read, update: if isSignedIn() && (request.auth.uid in resource.data.members);
+      allow read: if isSignedIn() && (request.auth.uid in resource.data.members);
+      allow create, update, delete: if false;
 
       match /messages/{messageId} {
         allow read: if isGroupMember(groupId);
-        allow create: if isGroupMember(groupId) &&
-          request.resource.data.senderId == request.auth.uid;
-        allow update, delete: if isGroupMember(groupId) &&
-          resource.data.senderId == request.auth.uid;
+        allow create, update, delete: if false;
       }
 
       match /e2ee_keys/{uid} {
         allow read: if isSignedIn() && request.auth.uid == uid;
-        allow write: if isGroupMember(groupId) &&
-          request.resource.data.wrapperUid == request.auth.uid;
+        allow write: if false;
       }
     }
 
@@ -107,8 +100,7 @@ service cloud.firestore {
 
     // --- WATCH PARTY ROOMS & MOVIES ---
     match /movies/{movieId} {
-      allow read: if isSignedIn();
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /movieRooms/{roomId} {

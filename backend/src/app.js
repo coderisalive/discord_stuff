@@ -135,7 +135,16 @@ const createApp = (overrides = {}) => {
     }),
   };
 
-  const lookupSecret = config.MOVIE_DOWNLOAD_SECRET || 'bitchathub-lookup-salt';
+  const lookupSecret = config.LOOKUP_HMAC_SECRET || config.MOVIE_DOWNLOAD_SECRET;
+  const otpSecret = config.OTP_HMAC_SECRET || config.MOVIE_DOWNLOAD_SECRET || lookupSecret;
+  if (
+    config.NODE_ENV === 'production' &&
+    (!process.env.MOVIE_DOWNLOAD_SECRET || !process.env.LOOKUP_HMAC_SECRET || !process.env.OTP_HMAC_SECRET)
+  ) {
+    logger?.warn(
+      'One or more HMAC secrets (MOVIE_DOWNLOAD_SECRET, LOOKUP_HMAC_SECRET, OTP_HMAC_SECRET) are not explicitly set; ephemeral fallback active',
+    );
+  }
   const chatIdService =
     overrides.services?.chatIdService ||
     createChatIdService({
@@ -194,7 +203,11 @@ const createApp = (overrides = {}) => {
 
   const screenShareService =
     overrides.services?.screenShareService ||
-    createScreenShareService({ userRepository: repositories.userRepository });
+    createScreenShareService({
+      userRepository: repositories.userRepository,
+      privacyService,
+      groupRepository: repositories.groupRepository,
+    });
 
   const signupOtpService =
     overrides.services?.signupOtpService ||
@@ -205,7 +218,7 @@ const createApp = (overrides = {}) => {
       brevoClient,
       diotpClient,
       getAuth: firebase.getAuth,
-      otpSecret: lookupSecret,
+      otpSecret,
       otpTtlMs: config.OTP_TTL_MS,
       otpCooldownMs: config.OTP_COOLDOWN_MS,
       otpMaxAttempts: config.OTP_MAX_ATTEMPTS,

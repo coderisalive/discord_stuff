@@ -49,6 +49,7 @@ const createSocketServer = ({
   }
 
   const activeSocketsByUser = new Map();
+  const activeCalls = new Map();
 
   io.use(createSocketAuthMiddleware({ getAuth, logger }));
 
@@ -111,6 +112,7 @@ const createSocketServer = ({
       io,
       socket,
       privacyService: services.privacyService,
+      activeCalls,
       logger,
     });
 
@@ -155,6 +157,13 @@ const createSocketServer = ({
       }
 
       if (fullyOffline) {
+        for (const [key, call] of activeCalls.entries()) {
+          if (call.callerUid === uid || call.calleeUid === uid) {
+            const partnerUid = call.callerUid === uid ? call.calleeUid : call.callerUid;
+            activeCalls.delete(key);
+            io.to(ROOMS.user(partnerUid)).emit('call_ended', { from: uid });
+          }
+        }
         if (services.watchPartyService) {
           const affected = await services.watchPartyService
             .handleSocketDisconnect(uid)

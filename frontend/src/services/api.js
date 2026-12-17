@@ -13,6 +13,8 @@ const request = async (promise) => {
 export const authApi = {
   resolveIdentifier: (identifier) =>
     request(apiClient.post('/auth/resolve-identifier', { identifier })),
+  loginWithChatId: ({ identifier, password }) =>
+    request(apiClient.post('/auth/login-with-chatid', { identifier, password })),
   requestSignupOtps: (payload) => request(apiClient.post('/auth/signup/send-otp', payload)),
   verifySignupEmailOtp: (payload) => request(apiClient.post('/auth/signup/verify-email', payload)),
   verifySignupMobileOtp: (payload) => request(apiClient.post('/auth/signup/verify-phone', payload)),

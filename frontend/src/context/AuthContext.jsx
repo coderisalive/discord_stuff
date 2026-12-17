@@ -154,14 +154,12 @@ export const AuthProvider = ({ children }) => {
 
   const login = useCallback(async (identifier, password) => {
     const authClient = requireAuthClient();
-    let email = identifier;
-    try {
-      const resolved = await authApi.resolveIdentifier(identifier);
-      if (resolved?.email) email = resolved.email;
-    } catch {
-      // Fallback to treating identifier as email directly
+    const trimmed = String(identifier || '').trim();
+    if (trimmed.includes('@')) {
+      return signInWithEmailAndPassword(authClient, trimmed.toLowerCase(), password);
     }
-    return signInWithEmailAndPassword(authClient, email, password);
+    const result = await authApi.loginWithChatId({ identifier: trimmed, password });
+    return signInWithCustomToken(authClient, result.customToken);
   }, []);
 
   const recoverAccount = useCallback(

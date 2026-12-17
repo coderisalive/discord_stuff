@@ -14,7 +14,6 @@ const NumberGuess = ({ gameId, socket, onGameEnd }) => {
     socket.emit('join_game', { gameId, playerId: user.firebaseUID });
 
     const handleUpdate = (updatedGame) => {
-      console.log("[NumberGuess] Update received:", updatedGame);
       setGameState(updatedGame);
       setError("");
     };

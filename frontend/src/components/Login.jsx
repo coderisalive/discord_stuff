@@ -26,7 +26,9 @@ const Login = () => {
       } else {
         setError(err?.message || 'Failed to login. Please check your credentials.');
       }
-      console.error(err);
+      if (import.meta.env.DEV) {
+        console.error(err);
+      }
     }
     setLoading(false);
   };

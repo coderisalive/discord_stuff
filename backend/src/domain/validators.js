@@ -2,7 +2,22 @@ const { z } = require('zod');
 const { isValidPhone } = require('./chatId');
 
 const nonEmptyUid = z.string().trim().min(1).max(128);
-const optionalUrl = z.string().url().max(2048).nullable().optional();
+const httpUrl = z
+  .string()
+  .url()
+  .max(2048)
+  .refine(
+    (val) => {
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'URL must use http or https protocol' },
+  );
+const optionalUrl = httpUrl.nullable().optional();
 
 const encryptedKeyBackupSchema = z
   .object({
@@ -34,7 +49,7 @@ const syncUserSchema = z.object({
 const updateProfileSchema = z
   .object({
     name: z.string().trim().min(1).max(80).optional(),
-    avatar: z.string().url().max(2048).optional(),
+    avatar: httpUrl.optional(),
     avatarFileId: z.string().trim().min(1).max(256).optional(),
   })
   .refine((data) => Boolean(data.name || data.avatar), {
@@ -48,7 +63,7 @@ const addContactSchema = z.object({
     id: nonEmptyUid.optional(),
     name: z.string().trim().max(120).optional(),
     email: z.string().email().max(254).optional(),
-    avatar: z.string().url().max(2048).optional(),
+    avatar: httpUrl.optional(),
   }),
 });
 
@@ -65,6 +80,11 @@ const changePasswordSchema = z
 
 const resolveIdentifierSchema = z.object({
   identifier: z.string().trim().min(2).max(254),
+});
+
+const loginWithChatIdSchema = z.object({
+  identifier: z.string().trim().min(2).max(254),
+  password: z.string().min(1).max(128),
 });
 
 const searchUsersQuerySchema = z.object({
@@ -201,6 +221,7 @@ module.exports = {
   addContactSchema,
   changePasswordSchema,
   resolveIdentifierSchema,
+  loginWithChatIdSchema,
   searchUsersQuerySchema,
   paginationQuerySchema,
   deleteMessageParamsSchema,

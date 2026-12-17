@@ -7,6 +7,7 @@ import { createChatService } from '../../src/services/chatService';
 import { createGroupService } from '../../src/services/groupService';
 import { createUploadService } from '../../src/services/uploadService';
 import { createGameService } from '../../src/services/gameService';
+import { sendDirectMessageSocketSchema } from '../../src/domain/validators';
 
 const createInMemoryHarness = () => {
   const users = new Map([
@@ -295,5 +296,59 @@ describe('REST API security, authorization, pagination & group operations', () =
       .set('Authorization', 'Bearer token-alice');
     expect(page2.status).toBe(200);
     expect(page2.body.data.map((m) => m.id)).toEqual(['m1']);
+  });
+
+  it('blocks unauthenticated ChatID email disclosure, returns uniform 401 on login-with-chatid, revokes tokens on password change, and blocks javascript: media URLs', async () => {
+    const res = await request(harness.app)
+      .post('/api/v1/auth/resolve-identifier')
+      .send({ identifier: 'alic@1001' });
+    expect(res.status).toBe(403);
+
+    const revoked = [];
+    const updated = [];
+    const authSvc = createAuthService({
+      userRepository: {
+        findByChatId: async (id) =>
+          id === 'alic@1001' ? { uid: 'alice', email: 'alice@test.com' } : null,
+      },
+      getAuth: () => ({
+        createCustomToken: async (uid) => `custom-${uid}`,
+        updateUser: async (uid, data) => updated.push({ uid, data }),
+        revokeRefreshTokens: async (uid) => revoked.push(uid),
+      }),
+      httpClient: {
+        post: async (_url, body) => {
+          if (body.password !== 'GoodPass123!') throw new Error('INVALID_PASSWORD');
+          return { data: { localId: 'alice' } };
+        },
+      },
+      firebaseApiKey: 'test-firebase-api-key',
+    });
+
+    await expect(
+      authSvc.loginWithChatId({ identifier: 'nonexistent_999', password: 'GoodPass123!' }),
+    ).rejects.toThrow('Invalid Chat ID or password');
+    await expect(
+      authSvc.loginWithChatId({ identifier: 'alic@1001', password: 'WrongPassword' }),
+    ).rejects.toThrow('Invalid Chat ID or password');
+
+    const okLogin = await authSvc.loginWithChatId({
+      identifier: 'alic@1001',
+      password: 'GoodPass123!',
+    });
+    expect(okLogin.customToken).toBe('custom-alice');
+
+    await authSvc.changePassword(
+      { uid: 'alice', email: 'alice@test.com' },
+      { oldPassword: 'GoodPass123!', newPassword: 'NewPass456!', confirmPassword: 'NewPass456!' },
+    );
+    expect(updated).toHaveLength(1);
+    expect(revoked).toEqual(['alice']);
+
+    const parsedBadUrl = sendDirectMessageSocketSchema.safeParse({
+      targetUid: 'bob',
+      imageUrl: 'javascript:alert(1)',
+    });
+    expect(parsedBadUrl.success).toBe(false);
   });
 });

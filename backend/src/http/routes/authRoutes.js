@@ -4,6 +4,7 @@ const {
   syncUserSchema,
   changePasswordSchema,
   resolveIdentifierSchema,
+  loginWithChatIdSchema,
 } = require('../../domain/validators');
 const {
   requestSignupOtpsSchema,
@@ -21,6 +22,12 @@ const createAuthRoutes = ({ authController, protect, authLimiter }) => {
     authLimiter,
     validate(resolveIdentifierSchema),
     authController.resolveIdentifier,
+  );
+  router.post(
+    '/login-with-chatid',
+    authLimiter,
+    validate(loginWithChatIdSchema),
+    authController.loginWithChatId,
   );
   router.post(
     '/signup/send-otp',

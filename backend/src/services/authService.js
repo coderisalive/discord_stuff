@@ -7,6 +7,8 @@ const {
 const {
   NotFoundError,
   UnauthorizedError,
+  ForbiddenError,
+  ConflictError,
   ValidationError,
   ServiceUnavailableError,
 } = require('../domain/errors');
@@ -43,7 +45,11 @@ const createAuthService = ({ userRepository, chatIdService, getAuth, httpClient,
       if (!existing) {
         const resolvedName = (fullName || bodyName || name || 'User').trim();
         const normEmail = normalizeEmail(email || '');
-        const normPhone = normalizePhone(mobileNumber || '');
+        const verifiedPhone = authUser.phone_number ? normalizePhone(authUser.phone_number) : '';
+        const normPhone = verifiedPhone || normalizePhone(mobileNumber || '');
+        if (normPhone && userRepository.phoneExists && (await userRepository.phoneExists(normPhone))) {
+          throw new ConflictError('An account with this mobile number already exists');
+        }
         const resolvedAvatar = profilePicture || avatar || picture || '';
         const chatId = await pickUniqueAutoChatId(resolvedName, normEmail);
         const normalizedChatId = normalizeChatId(chatId);
@@ -58,6 +64,7 @@ const createAuthService = ({ userRepository, chatIdService, getAuth, httpClient,
           normalizedEmail: normEmail,
           mobileNumber: normPhone,
           normalizedPhone: normPhone,
+          phoneVerified: Boolean(verifiedPhone),
           profilePicture: resolvedAvatar,
           avatar: resolvedAvatar,
           ...(avatarFileId ? { avatarFileId } : {}),
@@ -96,8 +103,8 @@ const createAuthService = ({ userRepository, chatIdService, getAuth, httpClient,
       if (!existing.fullName && (fullName || bodyName || existing.name || name)) {
         updates.fullName = (fullName || bodyName || existing.name || name).trim();
       }
-      if (mobileNumber && !existing.mobileNumber) {
-        const normPhone = normalizePhone(mobileNumber);
+      if (!existing.mobileNumber && authUser.phone_number) {
+        const normPhone = normalizePhone(authUser.phone_number);
         updates.mobileNumber = normPhone;
         updates.normalizedPhone = normPhone;
       }
@@ -188,6 +195,9 @@ const createAuthService = ({ userRepository, chatIdService, getAuth, httpClient,
       }
 
       await authClient.updateUser(uid, { password: newPassword });
+      if (typeof authClient.revokeRefreshTokens === 'function') {
+        await authClient.revokeRefreshTokens(uid);
+      }
       return { message: 'Password updated successfully' };
     },
 
@@ -200,11 +210,38 @@ const createAuthService = ({ userRepository, chatIdService, getAuth, httpClient,
         }
       }
 
-      const user = await userRepository.findByChatId(idStr.toLowerCase());
-      if (!user || !user.email) {
-        throw new NotFoundError('No user found with this Chat ID');
+      throw new ForbiddenError('Use /auth/login-with-chatid to sign in with a Chat ID');
+    },
+
+    loginWithChatId: async ({ identifier, password }) => {
+      const idStr = identifier.trim().toLowerCase();
+      if (!firebaseApiKey) {
+        throw new ServiceUnavailableError('Password authentication is not configured');
       }
-      return { email: user.email };
+      const authClient = getAuth();
+      if (!authClient || typeof authClient.createCustomToken !== 'function') {
+        throw new ServiceUnavailableError('Authentication service is not configured');
+      }
+
+      const user = await userRepository.findByChatId(idStr);
+      if (!user || !user.email) {
+        throw new UnauthorizedError('Invalid Chat ID or password');
+      }
+
+      try {
+        const verifyUrl = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${firebaseApiKey}`;
+        await httpClient.post(verifyUrl, {
+          email: user.email,
+          password,
+          returnSecureToken: true,
+        });
+      } catch {
+        throw new UnauthorizedError('Invalid Chat ID or password');
+      }
+
+      const targetUid = user.uid || user.firebaseUID;
+      const customToken = await authClient.createCustomToken(targetUid);
+      return { customToken };
     },
   };
 };

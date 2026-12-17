@@ -28,7 +28,6 @@ const CallInterface = () => {
     // Attach remote stream to video element
     useEffect(() => {
         if (remoteStream && remoteVideoRef.current) {
-            console.log('[CallInterface] Attaching remote stream');
             remoteVideoRef.current.srcObject = remoteStream;
         }
     }, [remoteStream, callStatus]);
@@ -36,7 +35,6 @@ const CallInterface = () => {
     // Attach local stream to video element
     useEffect(() => {
         if (localStream && localVideoRef.current) {
-            console.log('[CallInterface] Attaching local stream');
             localVideoRef.current.srcObject = localStream;
         }
     }, [localStream, callStatus]);

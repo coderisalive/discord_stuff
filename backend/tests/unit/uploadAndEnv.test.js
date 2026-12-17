@@ -38,9 +38,29 @@ describe('uploadService, cleanupJob, env, and logger', () => {
       }),
     ).rejects.toThrow(/exceeds maximum/);
 
+    const validPngBuffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    const validWebmBuffer = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00]);
+
+    // Spoofed binary signature must be rejected even if mimetype header matches
+    await expect(
+      uploadService.uploadMedia({
+        file: { mimetype: 'image/png', size: 100, originalname: 'evil.png', buffer: Buffer.from('<svg>') },
+        uploaderUid: 'u1',
+      }),
+    ).rejects.toThrow(/signature/);
+
+    // Audio uploads cannot evade 48h TTL cleanup via skipTrack=true
+    await expect(
+      uploadService.uploadMedia({
+        file: { mimetype: 'audio/webm', size: 100, originalname: 'note.webm', buffer: validWebmBuffer },
+        uploaderUid: 'u1',
+        skipTrack: true,
+      }),
+    ).rejects.toThrow(/avatar image/i);
+
     // Avatar upload with skipTrack=true must NOT be tracked for 48h deletion
     const avatarRes = await uploadService.uploadMedia({
-      file: { mimetype: 'image/png', size: 100, originalname: 'avatar.png', buffer: Buffer.from('a') },
+      file: { mimetype: 'image/png', size: 100, originalname: 'avatar.png', buffer: validPngBuffer },
       uploaderUid: 'u1',
       skipTrack: true,
     });
@@ -49,7 +69,7 @@ describe('uploadService, cleanupJob, env, and logger', () => {
 
     // Chat media upload with skipTrack=false MUST be tracked
     await uploadService.uploadMedia({
-      file: { mimetype: 'audio/webm', size: 100, originalname: 'note.webm', buffer: Buffer.from('b') },
+      file: { mimetype: 'audio/webm', size: 100, originalname: 'note.webm', buffer: validWebmBuffer },
       uploaderUid: 'u1',
       skipTrack: false,
     });

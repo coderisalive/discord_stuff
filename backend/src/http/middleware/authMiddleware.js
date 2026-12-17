@@ -22,7 +22,7 @@ const createAuthMiddleware = ({ getAuth }) => {
     }
 
     try {
-      const decodedToken = await authClient.verifyIdToken(token);
+      const decodedToken = await authClient.verifyIdToken(token, true);
       req.user = decodedToken;
       return next();
     } catch {
